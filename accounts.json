@@ -1,0 +1,60 @@
+{
+    "zilo_balance": 51.79,
+    "customers": [
+        {
+            "name": "amir",
+            "balance": 4900.0,
+            "phone": "01044566799",
+            "pin_hash": "",
+            "credit": 70.0
+        },
+        {
+            "name": "mohamed",
+            "balance": 4500.0,
+            "phone": "01044566788",
+            "pin_hash": "",
+            "credit": 0.0
+        },
+        {
+            "name": "ahmed",
+            "balance": 2900.0,
+            "phone": "01098311198",
+            "pin_hash": "",
+            "credit": 70.0
+        },
+        {
+            "name": "amir",
+            "balance": 4769.21,
+            "phone": "01203715000",
+            "pin_hash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+            "credit": 0.0
+        }
+    ],
+    "transactions": [
+        {
+            "ref_id": "ZL000001",
+            "kind": "Cash in",
+            "phone": "01203715000",
+            "amount": 5000.0,
+            "fee": 50.0,
+            "details": "Cash in",
+            "receiver": "",
+            "time": "2026-11-29 15:08"
+        },
+        {
+            "ref_id": "ZL000002",
+            "kind": "Bill",
+            "phone": "01203715000",
+            "amount": 179,
+            "fee": 1.79,
+            "details": "Internet bill to WE Internet for Landline number 022110833",
+            "receiver": "",
+            "time": "2026-11-29 15:10"
+        }
+    ],
+    "bills": {
+        "Town Gas|01203715000": 0,
+        "WE Internet|022110833": 0,
+        "WE Internet|0221102833": 0
+    }
+}
