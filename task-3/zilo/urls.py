@@ -1,0 +1,34 @@
+from django.urls import include, path
+from dynamic_rest.routers import DynamicRouter
+
+from . import views
+
+# dynamic-rest list endpoints: /api/customers/, /api/transactions/, ...
+router = DynamicRouter()
+router.register("customers", views.CustomerViewSet)
+router.register("companies", views.CompanyViewSet)
+router.register("bills", views.BillViewSet)
+router.register("transactions", views.TransactionViewSet)
+router.register("bill-payments", views.BillPaymentViewSet)
+router.register("tuition-payments", views.TuitionPaymentViewSet)
+router.register("mobile-recharges", views.MobileRechargeViewSet)
+
+# action endpoints: one per action in the main.py menus
+urlpatterns = [
+    path("register/", views.RegisterView.as_view()),
+    path("login/", views.LoginView.as_view()),
+    path("logout/", views.LogoutView.as_view()),
+    path("me/", views.MeView.as_view()),
+    path("me/pin/", views.ChangePinView.as_view()),
+    path("me/delete/", views.DeleteAccountView.as_view()),
+    path("me/history/", views.HistoryView.as_view()),
+    path("cash-in/", views.CashInView.as_view()),
+    path("cash-out/", views.CashOutView.as_view()),
+    path("send/", views.SendMoneyView.as_view()),
+    path("recharge/", views.RechargeView.as_view()),
+    path("tuition/", views.TuitionView.as_view()),
+    path("check-bill/", views.CheckBillView.as_view()),
+    path("pay-bill/", views.PayBillView.as_view()),
+    path("zilo/profit/", views.ProfitView.as_view()),
+    path("", include(router.urls)),
+]

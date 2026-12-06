@@ -1,5 +1,5 @@
 {
-    "zilo_balance": 51.79,
+    "zilo_balance": 52.43,
     "customers": [
         {
             "name": "amir",
@@ -24,7 +24,7 @@
         },
         {
             "name": "amir",
-            "balance": 4769.21,
+            "balance": 4704.57,
             "phone": "01203715000",
             "pin_hash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
             "credit": 0.0
@@ -50,11 +50,22 @@
             "details": "Internet bill to WE Internet for Landline number 022110833",
             "receiver": "",
             "time": "2026-11-29 15:10"
+        },
+        {
+            "ref_id": "ZL000003",
+            "kind": "Bill",
+            "phone": "01203715000",
+            "amount": 64,
+            "fee": 0.64,
+            "details": "Electricity bill to South Cairo Electricity for Phone number 01203715000",
+            "receiver": "",
+            "time": "2026-11-30 13:03"
         }
     ],
     "bills": {
         "Town Gas|01203715000": 0,
         "WE Internet|022110833": 0,
-        "WE Internet|0221102833": 0
+        "WE Internet|0221102833": 0,
+        "South Cairo Electricity|01203715000": 0
     }
 }

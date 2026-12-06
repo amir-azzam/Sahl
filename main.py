@@ -350,7 +350,7 @@ class Admin:
     """The admin who can view customer data, transactions and Zilo's profit."""
 
     USERNAME = "admin"
-    PASSWORD = "admin123"
+    PASSWORD = "admin"
 
     def check(self, username, password):
         return username == self.USERNAME and password == self.PASSWORD
