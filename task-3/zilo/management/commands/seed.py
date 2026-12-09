@@ -4,7 +4,7 @@ python manage.py seed --reset   deletes all Zilo data first, then fills it again
 
 Creates:
 - staff user admin / admin123 (for /admin/ and staff-only endpoints)
-- Zilo's account, the 5 companies from main.py
+- Zilo's account, the 5 companies from main.py, 6 schools and colleges
 - 30 customers. Ahmed 1234, Mona 4321, Omar 1111. Everyone else's PIN
   is the last 4 digits of their phone number.
 - bills, and a mix of transactions made through the Wallet (so every fee and
@@ -21,7 +21,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction as db
 from django.utils import timezone
 
-from zilo.models import (Account, Bill, BillPayment, Company, Customer,
+from zilo.models import (Account, Bill, BillPayment, Company, Customer, Institution,
                          MobileRecharge, TuitionPayment, Transaction)
 from zilo.wallet import Wallet
 
@@ -97,6 +97,7 @@ class Command(BaseCommand):
             self.create_admin()
             self.wallet.get_zilo()
             companies = self.create_companies()
+            self.institutions = self.create_institutions()
             customers = self.create_customers()
             self.create_bills(companies, customers)
             self.create_transactions(companies, customers)
@@ -105,7 +106,8 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(
             f"Seeded {Customer.objects.count()} customers, {Company.objects.count()} companies, "
-            f"{Bill.objects.count()} bills, {Transaction.objects.count()} transactions. "
+            f"{Institution.objects.count()} schools/colleges, {Bill.objects.count()} bills, "
+            f"{Transaction.objects.count()} transactions. "
             f"Zilo profit: {self.wallet.profit()} EGP"))
         self.stdout.write("Admin login: admin / admin123   Customer: 01012345678 / 1234")
 
@@ -119,6 +121,7 @@ class Command(BaseCommand):
             User.objects.filter(id__in=user_ids).delete()  # also deletes their tokens
             Account.objects.all().delete()
             Company.objects.all().delete()
+            Institution.objects.all().delete()
         self.stdout.write("Old data deleted.")
 
     def create_admin(self):
@@ -129,6 +132,9 @@ class Command(BaseCommand):
         return [Company.objects.create(name=name, category=category, id_label=label,
                                        uses_phone=uses_phone)
                 for name, category, label, uses_phone in COMPANIES]
+
+    def create_institutions(self):
+        return [Institution.objects.create(name=name, kind=kind) for kind, name in SCHOOLS]
 
     def create_customers(self):
         customers = []
@@ -183,11 +189,9 @@ class Command(BaseCommand):
         self.wallet.pay(customer, MobileRecharge(amount=amount))
 
     def tuition(self, customer, customers):
-        institution_type, institution_name = self.rng.choice(SCHOOLS)
         self.wallet.pay(customer, TuitionPayment(
             amount=self.random_amount(5, 60, Decimal("100")),
-            institution_type=institution_type,
-            institution_name=institution_name,
+            institution=self.rng.choice(self.institutions),
             student_id=str(self.rng.randrange(20200000, 20269999)),
         ))
 

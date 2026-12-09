@@ -102,7 +102,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "zilo.schema.ZiloAutoSchema",
 }
 
 # ---------- dynamic-rest ----------
@@ -127,4 +127,11 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "PREPROCESSING_HOOKS": ["zilo.schema.hide_extra_routes"],
     "SWAGGER_UI_SETTINGS": {"persistAuthorization": True},
+    # keep the order from urls.py (not A-Z), so Swagger follows the menu order
+    "SORT_OPERATIONS": False,
+    # two fields are called "kind" (transaction kind, school or college): give each its own name
+    "ENUM_NAME_OVERRIDES": {
+        "TransactionKindEnum": "zilo.models.Transaction.KIND_CHOICES",
+        "InstitutionKindEnum": "zilo.models.Institution.KIND_CHOICES",
+    },
 }

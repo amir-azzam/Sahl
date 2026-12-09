@@ -7,6 +7,7 @@ Account              ->  Account            (zilo_account)
 Customer(Account)    ->  Customer(Account)  (zilo_customer, linked to zilo_account)
 Company              ->  Company            (zilo_company)
 the bills dict       ->  Bill               (zilo_bill)
+(new)                ->  Institution        (zilo_institution, schools and colleges)
 Transaction          ->  Transaction        (zilo_transaction)
 Payment              ->  Payment(Transaction)
 BillPayment          ->  BillPayment(Payment)
@@ -168,6 +169,24 @@ class Bill(models.Model):
         return f"{self.company.name} | {self.bill_id} | {self.amount} EGP"
 
 
+class Institution(models.Model):
+    """A school or college the customer can pay fees to. Added by the admin,
+    like companies, so customers pick one from a list instead of typing a name."""
+
+    SCHOOL = "School"
+    COLLEGE = "College"
+    KIND_CHOICES = [(SCHOOL, SCHOOL), (COLLEGE, COLLEGE)]
+
+    name = models.CharField(max_length=100, unique=True)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.kind})"
+
+
 class Transaction(models.Model):
     """One record of money moving, with a unique reference ID like ZL000001."""
 
@@ -245,16 +264,13 @@ class TuitionPayment(Payment):
     """Paying school or college fees."""
 
     KIND = Transaction.TUITION
-    SCHOOL = "School"
-    COLLEGE = "College"
-    INSTITUTION_CHOICES = [(SCHOOL, SCHOOL), (COLLEGE, COLLEGE)]
 
-    institution_type = models.CharField(max_length=10, choices=INSTITUTION_CHOICES)
-    institution_name = models.CharField(max_length=100)
+    institution = models.ForeignKey(
+        Institution, on_delete=models.PROTECT, related_name="payments")
     student_id = models.CharField(max_length=30)
 
     def payment_details(self):
-        return (f"{self.institution_type} fees to {self.institution_name} "
+        return (f"{self.institution.kind} fees to {self.institution.name} "
                 f"for student ID {self.student_id}")
 
 

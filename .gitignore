@@ -5,3 +5,4 @@ TASK-3-REPORT.md
 .venv/
 __pycache__/
 *.pyc
+code-guide/

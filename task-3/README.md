@@ -9,8 +9,6 @@ The `main.py` wallet as a web API:
 - **Swagger / ReDoc docs** on localhost
 - **PostgreSQL** database
 
-`EXPLANATION.md` explains every file and every query parameter with snippets.
-`TASK-3-REPORT.md` is the short report: what was built, what every test checks, and what's left.
 
 ---
 
@@ -67,7 +65,7 @@ uv pip install -r requirements.txt
 
 ```bash
 python manage.py migrate        # creates all tables in PostgreSQL
-python manage.py seed           # 30 customers, 5 companies, bills, 145 transactions
+python manage.py seed           # 30 customers, 5 companies, 6 schools/colleges, bills, 145 transactions
 python manage.py runserver
 ```
 
@@ -105,7 +103,7 @@ python manage.py runserver
 ## 5. Run the tests
 
 ```bash
-python manage.py test zilo -v 2   # 30 tests, prints each one as it runs
+python manage.py test zilo -v 2   # 34 tests, prints each one as it runs
 ```
 
 ---
@@ -125,7 +123,7 @@ python manage.py test zilo -v 2   # 30 tests, prints each one as it runs
 | Cash out | `POST /api/cash-out/` | `amount` |
 | Send money | `POST /api/send/` | `receiver_phone, amount` |
 | Recharge mobile credit | `POST /api/recharge/` | `amount` |
-| Pay tuition | `POST /api/tuition/` | `institution_type, institution_name, student_id, amount` |
+| Pay tuition | `POST /api/tuition/` | `institution` (id), `student_id, amount` |
 | Check bill | `POST /api/check-bill/` | `company` (id), `bill_id` (landline only) |
 | Pay bill | `POST /api/pay-bill/` | same as check bill |
 | Zilo profit (staff) | `GET /api/zilo/profit/` | – |
@@ -134,6 +132,7 @@ python manage.py test zilo -v 2   # 30 tests, prints each one as it runs
 |---|---|
 | `/api/customers/` | staff: all, customer: only themself |
 | `/api/companies/` | everyone reads, staff writes |
+| `/api/institutions/` | schools and colleges: everyone reads, staff writes |
 | `/api/bills/` | staff only (full CRUD) |
 | `/api/transactions/` | staff: all, customer: sent + received |
 | `/api/bill-payments/`, `/api/tuition-payments/`, `/api/mobile-recharges/` | same as transactions |
@@ -146,4 +145,6 @@ Filtering examples:
 /api/transactions/?filter{-kind}=Cash in&include[]=receiver.*&per_page=5
 /api/customers/?filter{name.icontains}=ahmed&sort[]=-balance
 /api/bill-payments/?filter{company.category}=Electricity&include[]=company.*
+/api/tuition-payments/?filter{institution.kind}=College&include[]=institution.*
+/api/institutions/?filter{kind}=School
 ```

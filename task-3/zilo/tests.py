@@ -9,7 +9,7 @@ from decimal import Decimal
 from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 
-from .models import Bill, Company, Customer, Transaction
+from .models import Bill, Company, Customer, Institution, Transaction
 from .wallet import Wallet
 
 
@@ -131,11 +131,14 @@ class MoneyTests(ZiloTestCase):
         self.assertEqual(ahmed.balance, Decimal("889.00"))
 
     def test_tuition(self):
+        college = Institution.objects.create(name="Cairo University", kind="College")
         response = self.post("/api/tuition/", {
-            "institution_type": "College", "institution_name": "Cairo University",
-            "student_id": "2024001", "amount": "500"})
+            "institution": college.id, "student_id": "2024001", "amount": "500"})
         self.assertEqual(response.data["kind"], "Tuition")
-        self.assertIn("Cairo University", response.data["details"])
+        self.assertIn("College fees to Cairo University", response.data["details"])
+
+    def test_tuition_needs_a_real_institution(self):
+        self.post("/api/tuition/", {"institution": 999, "student_id": "1", "amount": "500"}, 400)
 
     def test_history_shows_sent_and_received(self):
         self.post("/api/send/", {"receiver_phone": "01198765432", "amount": "50"})
@@ -217,6 +220,16 @@ class ListAndPermissionTests(ZiloTestCase):
         self.login_admin()
         self.post("/api/companies/", {"name": "X", "category": "Gas", "id_label": "ID"}, 201)
 
+    def test_institutions_public_read_staff_write(self):
+        Institution.objects.create(name="Nile Language School", kind="School")
+        self.login()
+        rows = self.client.get("/api/institutions/?filter{kind}=School").data["institutions"]
+        self.assertEqual([row["name"] for row in rows], ["Nile Language School"])
+        self.post("/api/institutions/", {"name": "X", "kind": "College"}, 403)
+        self.client.credentials()
+        self.login_admin()
+        self.post("/api/institutions/", {"name": "X", "kind": "College"}, 201)
+
     def test_profit_staff_only(self):
         self.login()
         self.assertEqual(self.client.get("/api/zilo/profit/").status_code, 403)
@@ -232,5 +245,26 @@ class ListAndPermissionTests(ZiloTestCase):
         User.objects.create_superuser("admin", "", "admin123")
         self.client.login(username="admin", password="admin123")
         for url in ["/admin/", "/admin/zilo/customer/", "/admin/zilo/transaction/",
-                    "/admin/zilo/bill/", "/admin/zilo/account/", "/api/docs/", "/api/schema/"]:
+                    "/admin/zilo/bill/", "/admin/zilo/account/", "/admin/zilo/institution/", "/api/docs/", "/api/schema/"]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_admin_reactivates_deleted_customer(self):
+        self.wallet.delete_account(self.ahmed, "1234")
+        User.objects.create_superuser("admin", "", "admin123")
+        self.client.login(username="admin", password="admin123")
+        response = self.client.post(f"/admin/zilo/customer/{self.ahmed.pk}/change/",
+                                    {"name": "Ahmed", "is_active": "on"})
+        self.assertEqual(response.status_code, 302)  # saved, back to the list
+        self.client.logout()
+        self.login()  # works again
+        self.assertEqual(self.client.get("/api/me/").status_code, 200)
+
+    def test_admin_users_page_also_updates_customer(self):
+        User.objects.create_superuser("admin", "", "admin123")
+        self.client.login(username="admin", password="admin123")
+        user = self.ahmed.user
+        response = self.client.post(f"/admin/auth/user/{user.pk}/change/", {
+            "username": user.username, "date_joined_0": "2026-01-01",
+            "date_joined_1": "00:00:00"})  # Active box left unticked
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Customer.objects.get(pk=self.ahmed.pk).is_active)

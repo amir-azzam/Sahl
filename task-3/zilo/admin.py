@@ -2,15 +2,17 @@
 Django admin: the Zilo admin's website at /admin/.
 
 Log in with a staff user (python manage.py createsuperuser).
-- Companies and bills can be added, edited and deleted.
+- Companies, schools/colleges and bills can be added, edited and deleted.
 - Customers can be viewed, searched and filtered. Balances are read-only,
   because money must only move through the Wallet (with a transaction record).
 - Transactions are a money record, so they are read-only.
 """
 
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.models import User
 
-from .models import (Account, Bill, BillPayment, Company, Customer,
+from .models import (Account, Bill, BillPayment, Company, Customer, Institution,
                      MobileRecharge, TuitionPayment, Transaction)
 
 
@@ -50,11 +52,41 @@ class CustomerAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False  # untick is_active instead (soft delete)
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # the login user has its own is_active switch: keep both the same,
+        # otherwise a reactivated customer still can't use their token
+        if obj.user.is_active != obj.is_active:
+            obj.user.is_active = obj.is_active
+            obj.user.save(update_fields=["is_active"])
+
+
+# Django's own Users page, plus one change: if this user is a customer,
+# ticking/unticking Active also updates the customer (same two switches as above)
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class ZiloUserAdmin(UserAdmin):
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        customer = Customer.objects.filter(user=obj).first()
+        if customer and customer.is_active != obj.is_active:
+            customer.is_active = obj.is_active
+            customer.save(update_fields=["is_active"])
+
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
     list_display = ["name", "category", "id_label", "uses_phone"]
     list_filter = ["category", "uses_phone"]
+    search_fields = ["name"]
+
+
+@admin.register(Institution)
+class InstitutionAdmin(admin.ModelAdmin):
+    list_display = ["name", "kind"]
+    list_filter = ["kind"]
     search_fields = ["name"]
 
 
@@ -85,9 +117,8 @@ class BillPaymentAdmin(TransactionAdmin):
 
 @admin.register(TuitionPayment)
 class TuitionPaymentAdmin(TransactionAdmin):
-    list_display = ["ref_id", "time", "customer", "institution_type",
-                    "institution_name", "student_id", "amount", "fee"]
-    list_filter = ["institution_type", "time"]
+    list_display = ["ref_id", "time", "customer", "institution", "student_id", "amount", "fee"]
+    list_filter = ["institution__kind", "institution", "time"]
 
 
 @admin.register(MobileRecharge)

@@ -5,13 +5,15 @@ from . import views
 
 # dynamic-rest list endpoints: /api/customers/, /api/transactions/, ...
 router = DynamicRouter()
+# Swagger shows them in this order (SORT_OPERATIONS is off in settings.py)
 router.register("customers", views.CustomerViewSet)
-router.register("companies", views.CompanyViewSet)
-router.register("bills", views.BillViewSet)
 router.register("transactions", views.TransactionViewSet)
 router.register("bill-payments", views.BillPaymentViewSet)
 router.register("tuition-payments", views.TuitionPaymentViewSet)
 router.register("mobile-recharges", views.MobileRechargeViewSet)
+router.register("companies", views.CompanyViewSet)
+router.register("institutions", views.InstitutionViewSet)
+router.register("bills", views.BillViewSet)
 
 # action endpoints: one per action in the main.py menus
 urlpatterns = [

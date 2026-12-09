@@ -14,8 +14,8 @@ from dynamic_rest.fields import DynamicRelationField
 from dynamic_rest.serializers import DynamicModelSerializer
 from rest_framework import serializers
 
-from .models import (Bill, BillPayment, Company, Customer, MobileRecharge,
-                     TuitionPayment, Transaction)
+from .models import (Bill, BillPayment, Company, Customer, Institution,
+                     MobileRecharge, TuitionPayment, Transaction)
 
 PHONE = {"max_length": 11, "min_length": 11}
 PIN = {"max_length": 4, "min_length": 4}
@@ -73,8 +73,9 @@ class BillInputSerializer(serializers.Serializer):
 
 
 class TuitionInputSerializer(serializers.Serializer):
-    institution_type = serializers.ChoiceField(choices=TuitionPayment.INSTITUTION_CHOICES)
-    institution_name = serializers.CharField(max_length=100)
+    institution = serializers.PrimaryKeyRelatedField(
+        queryset=Institution.objects.all(),
+        help_text="School or college ID, from GET /api/institutions/")
     student_id = serializers.CharField(max_length=30)
     amount = amount_field()
 
@@ -147,6 +148,13 @@ class CompanySerializer(DynamicModelSerializer):
         fields = ["id", "name", "category", "id_label", "uses_phone"]
 
 
+class InstitutionSerializer(DynamicModelSerializer):
+    class Meta:
+        model = Institution
+        name = "institution"
+        fields = ["id", "name", "kind"]
+
+
 class BillSerializer(DynamicModelSerializer):
     company = DynamicRelationField("CompanySerializer")
 
@@ -179,11 +187,12 @@ class BillPaymentSerializer(TransactionSerializer):
 
 
 class TuitionPaymentSerializer(TransactionSerializer):
+    institution = DynamicRelationField("InstitutionSerializer")
+
     class Meta(TransactionSerializer.Meta):
         model = TuitionPayment
         name = "tuition_payment"
-        fields = TransactionSerializer.Meta.fields + [
-            "institution_type", "institution_name", "student_id"]
+        fields = TransactionSerializer.Meta.fields + ["institution", "student_id"]
         read_only_fields = fields
 
 

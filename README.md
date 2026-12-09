@@ -4,7 +4,7 @@ A mobile wallet similar to Vodafone Cash, built in three steps:
 
 | Step | Folder | What it is |
 |---|---|---|
-| **Task 1** | `main.py` (this folder) | Terminal app in plain Python OOP, saves to `accounts.json` |
+| **Task 1** | `task-1/` | Terminal app in plain Python OOP, saves to `accounts.json` |
 | **Task 2** | `task-2/` | Database design: diagrams, normalization, MySQL code |
 | **Task 3** | `task-3/` | Web API: Django + DRF + dynamic-rest on PostgreSQL, with Django admin and Swagger docs |
 
@@ -39,9 +39,10 @@ delete account.
 
 ---
 
-## Task 1: terminal app (`main.py`)
+## Task 1: terminal app (`task-1/`)
 
 ```bash
+cd task-1
 python3 main.py
 ```
 
@@ -52,11 +53,10 @@ python3 main.py
 - OOP used: inheritance (`Customer(Account)`, the payment classes),
   encapsulation (private `__balance`, `__pin_hash`), polymorphism
   (`Wallet.pay()` takes any payment), one job per class.
-- Data is saved to `accounts.json`.
+- Data is saved to `task-1/accounts.json`.
 - Admin login: `admin` / `admin`.
 - Bills are random the first time you check an ID (30% chance of no bill).
 
-📄 **`EXPLANATION.md`** explains every class and method with code snippets.
 
 ---
 
@@ -69,7 +69,6 @@ The task 1 data moved into a relational database design (MySQL).
 | `DATABASE-DIAGRAMS.md` | Use case diagram, DFDs (context + level 1), Conceptual ERD (Chen), Logical ERD (Crow's Foot), Physical ERD, data dictionary |
 | `NORMALIZATION.md` | Step by step from UNF → 1NF → 2NF → 3NF → BCNF, with tables at each step |
 | `SQL-CODE.md` | Full MySQL script: create the 10 tables, seed data, a view, every app operation as SQL (Q4–Q20), joins, subqueries, aggregation (`GROUP BY`, `HAVING`, `ROLLUP`, window functions), integrity checks, and "should fail" tests |
-| `SQL-EXPLANATION.md` | Explains every query in `SQL-CODE.md` and the expected results |
 | `*.png` | The diagrams as images |
 
 Main design ideas:
@@ -90,8 +89,8 @@ The same wallet as a web API.
 
 | Requirement | How it's done |
 |---|---|
-| Django admin | `/admin/`: customers, companies, bills, transactions, Zilo's profit. Admin = Django staff user. |
-| ORM models for the classes | Each class in `main.py` became a model in `zilo/models.py`. Inheritance is kept: `Customer(Account)`, `BillPayment(Payment(Transaction))` |
+| Django admin | `/admin/`: customers, companies, schools/colleges, bills, transactions, Zilo's profit. Admin = Django staff user. |
+| ORM models for the classes | Each class in `task-1/main.py` became a model in `zilo/models.py`. Inheritance is kept: `Customer(Account)`, `BillPayment(Payment(Transaction))` |
 | API for each action | One endpoint per menu action: `/api/cash-in/`, `/api/send/`, `/api/pay-bill/`, ... |
 | Filtering, sorting and more | `filter{amount.gte}=500`, `sort[]=-amount`, `include[]=customer.*`, `exclude[]=details`, `page`, `per_page` on every list |
 | DRF dynamic-rest | List endpoints use `DynamicModelViewSet` + `DynamicModelSerializer` |
@@ -107,7 +106,7 @@ uv pip install -r requirements.txt
 python manage.py migrate
 python manage.py seed          # 30 customers, bills, 145 transactions, admin user
 python manage.py runserver     # open http://localhost:8000/api/docs/
-python manage.py test zilo -v 2   # 30 tests, prints each one
+python manage.py test zilo -v 2   # 34 tests, prints each one
 ```
 
 | Login | |
@@ -125,12 +124,11 @@ What changed from task 1 to task 3:
 | `Admin` class with admin/admin | Django staff user + Django admin site |
 | Delete account removes it | Soft delete: the account is kept but can't log in |
 | Random bills | Bills added by the admin |
+| Customer types any school name | Admin keeps a list of schools/colleges, customer picks one |
 | Terminal menus | REST API + Swagger |
 | Save at the end | Every operation is atomic (all or nothing) with row locks |
 
 📄 **`task-3/README.md`** covers setup, every endpoint and the filter examples.
-📄 **`task-3/EXPLANATION.md`** explains every file and how a request travels through it.
-📄 **`task-3/TASK-3-REPORT.md`** is the short report: what was built, the tests, and what's left.
 
 ---
 
@@ -139,19 +137,16 @@ What changed from task 1 to task 3:
 ```
 et3-project-1/
 ├── README.md               ← this file
-├── main.py                 Task 1: terminal app
-├── EXPLANATION.md          Task 1: code explanation
-├── accounts.json           Task 1: saved data
+├── task-1/                 Task 1: terminal app
+│   ├── main.py
+│   └── accounts.json       saved data
 ├── task-2/                 Task 2: database design + SQL
 │   ├── DATABASE-DIAGRAMS.md
 │   ├── NORMALIZATION.md
 │   ├── SQL-CODE.md
-│   ├── SQL-EXPLANATION.md
 │   └── *.png
 └── task-3/                 Task 3: Django API
     ├── README.md
-    ├── EXPLANATION.md
-    ├── TASK-3-REPORT.md
     ├── requirements.txt
     ├── manage.py
     ├── zilo_cash/          settings + main URLs
