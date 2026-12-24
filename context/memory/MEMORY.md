@@ -1,0 +1,3 @@
+- [DB design version A](db-design-version-a.md) — chosen schema: composite (transaction_id,type) FK + zilo_account_id; old ERD PNGs outdated
+- [Explain simply](explain-simply.md) — chat explanations must be very easy: short, analogy, one tiny example
+- [Zilo design theme](zilo-design-theme.md) — Cairo Stone & Gold chosen 2026-12-16; sky dropped; admin = PC web, dark only
