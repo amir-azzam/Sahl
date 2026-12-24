@@ -1,7 +1,7 @@
 from django.urls import include, path
 from dynamic_rest.routers import DynamicRouter
 
-from . import views
+from . import admin_api, views
 
 # dynamic-rest list endpoints: /api/customers/, /api/transactions/, ...
 router = DynamicRouter()
@@ -32,5 +32,10 @@ urlpatterns = [
     path("check-bill/", views.CheckBillView.as_view()),
     path("pay-bill/", views.PayBillView.as_view()),
     path("zilo/profit/", views.ProfitView.as_view()),
+    # custom admin panel (trial-website/admin), see admin_api.py
+    path("staff/login/", admin_api.StaffLoginView.as_view()),
+    path("staff/logout/", admin_api.StaffLogoutView.as_view()),
+    path("staff/stats/", admin_api.StatsView.as_view()),
+    path("staff/customers/<int:pk>/active/", admin_api.CustomerActiveView.as_view()),
     path("", include(router.urls)),
 ]

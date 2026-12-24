@@ -6,3 +6,6 @@ TASK-3-REPORT.md
 __pycache__/
 *.pyc
 code-guide/
+.hillclimb/
+task-5/ARCHITECTURE.md
+task-5/api-guide/

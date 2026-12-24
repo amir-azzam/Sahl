@@ -17,6 +17,10 @@ SECRET_KEY = os.environ.get(
 )
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+if DEBUG:
+    # Development only: lets the iPhone app reach the API on this PC's Wi-Fi address
+    # (run the server with: python manage.py runserver 0.0.0.0:8000).
+    ALLOWED_HOSTS.append("*")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -41,6 +45,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+if DEBUG:
+    # Development only: lets the custom admin panel (trial-website/admin) call the API
+    MIDDLEWARE.insert(0, "zilo.cors.DevCorsMiddleware")
 
 ROOT_URLCONF = "zilo_cash.urls"
 
