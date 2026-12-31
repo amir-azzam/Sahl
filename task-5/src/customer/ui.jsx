@@ -1,224 +1,143 @@
-import React, { useState } from "react";
-import { Icon, LogoMark } from "../shared/icons.jsx";
-import { egp, fee, initials, txnInfo, when } from "./helpers.js";
+// Pieces that several customer screens share.
+import { Avatar, Button, TextButton } from "../shared/controls.jsx";
+import { clockText, dayName, shortDate } from "../shared/dates.js";
+import { Icon } from "../shared/icons.jsx";
+import { egp, HIDDEN_MONEY, signed } from "../shared/money.js";
+import { txnInfo, walletChange } from "./helpers.js";
 
-export function Eyebrow({ children }) {
-  return <p className="eyebrow">{children}</p>;
+// ---------- page frame ----------
+
+const WIDTHS = { narrow: "max-w-[560px]", normal: "max-w-[760px]", wide: "max-w-[1100px]" };
+
+export function Page({ width = "narrow", className = "", as: Tag = "div", ...props }) {
+  return (
+    <Tag className={`mx-auto grid w-full content-start gap-8 px-10 py-14 max-[941px]:gap-6 max-[941px]:px-5 max-[941px]:py-3 ${WIDTHS[width]} ${className}`} {...props} />
+  );
 }
 
-export function Heading({ title, sub }) {
+export function BackLink({ label, onClick }) {
   return (
-    <div className="heading">
-      <h1>{title}</h1>
-      {sub && <p>{sub}</p>}
+    <TextButton className="-ml-0.5 mb-2 no-underline text-secondary" onClick={onClick}>
+      <Icon name="back" /> {label}
+    </TextButton>
+  );
+}
+
+// tabIndex lets the app move the focus to the title when the page changes.
+// isTab: on a phone the top line shows this title, so the page does not repeat it.
+export function PageHead({ title, sub, isTab = false }) {
+  return (
+    <div className={isTab ? "max-[941px]:sr-only" : ""}>
+      <h1 tabIndex={-1}>{title}</h1>
+      {sub && <p className="mt-2 text-secondary">{sub}</p>}
     </div>
   );
 }
 
-export function Banner({ children }) {
-  return (
-    <div className="banner">
-      <Icon name="warning" />
-      <span>{children}</span>
-    </div>
-  );
-}
+// ---------- money ----------
 
-// Shown while data is on its way from Django, or when it could not come.
-export function LoadMessage({ error, onRetry }) {
-  if (!error) return <p className="muted" role="status">Loading…</p>;
+export function Money({ piastres, isHidden }) {
+  if (!isHidden) return egp(piastres);
   return (
     <>
-      <Banner>{error}</Banner>
-      {onRetry && <button className="btn btn-secondary" onClick={onRetry}>Try again</button>}
+      <span aria-hidden="true">{HIDDEN_MONEY}</span>
+      <span className="sr-only">hidden</span>
     </>
   );
 }
 
-// Text input. mode="numeric" keeps digits only.
-export function Field({ id, label, value, onChange, mode = "text", hint, ...inputProps }) {
-  function handleChange(event) {
-    const text = event.target.value;
-    onChange(mode === "numeric" ? text.replace(/\D/g, "") : text);
-  }
-
+// The quiet pill beside a balance: Show asks for the PIN, Hide hides at once.
+export function Visibility({ app }) {
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        name={id}
-        value={value}
-        onChange={handleChange}
-        inputMode={mode}
-        autoComplete="off"
-        {...inputProps}
-      />
-      {hint && <span className="hint">{hint}</span>}
-    </div>
-  );
-}
-
-// One invisible input on top of four boxes.
-export function PinBoxes({ id, label, value, onChange, inputRef }) {
-  const [focused, setFocused] = useState(false);
-
-  function handleChange(event) {
-    const pin = event.target.value.replace(/\D/g, "").slice(0, 4);
-    onChange(pin);
-    if (pin.length === 4) event.target.blur();
-  }
-
-  function boxClass(index) {
-    if (index < value.length) return "box filled";
-    return focused && index === value.length ? "box active" : "box";
-  }
-
-  return (
-    <div className="field">
-      <span className="label" id={`${id}-l`}>{label}</span>
-      <div className="pin">
-        <input
-          id={id}
-          ref={inputRef}
-          value={value}
-          onChange={handleChange}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          inputMode="numeric"
-          maxLength={4}
-          autoComplete="one-time-code"
-          aria-labelledby={`${id}-l`}
-        />
-        {[0, 1, 2, 3].map((index) => (
-          <div key={index} className={boxClass(index)}>
-            {index < value.length ? "•" : ""}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function ThemeTile({ app }) {
-  return (
-    <button
-      type="button"
-      className="theme-tile"
-      onClick={app.toggleTheme}
-      aria-label={app.day ? "Switch to dark mode" : "Switch to light mode"}
-    >
-      <Icon name={app.day ? "moon" : "sun"} />
+    <button type="button" onClick={app.isHidden ? app.askToShowMoney : app.hideMoney}
+      className="relative isolate inline-flex h-11 shrink-0 items-center gap-1.5 pr-3.5 pl-3 text-[14px]/[20px] font-semibold text-secondary before:absolute before:inset-x-0 before:inset-y-1 before:-z-10 before:rounded-full before:bg-raised hover:text-ink max-[941px]:before:inset-y-[3px]">
+      <Icon name={app.isHidden ? "eye" : "hide"} className="size-4.5" /> {app.isHidden ? "Show" : "Hide"}
     </button>
   );
 }
 
-export function BackBar({ title, onBack, className = "" }) {
+export function Amount({ piastres, isHidden, className = "" }) {
+  const look = piastres > 0 ? "text-credit" : "text-ink";
   return (
-    <div className={`back-bar ${className}`}>
-      <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
-        <Icon name="chevronLeft" />
-      </button>
-      {title}
-    </div>
+    <span className={`text-[15px]/[20px] font-semibold whitespace-nowrap ${isHidden ? "text-muted" : look} ${className}`}>
+      {isHidden ? <Money isHidden /> : signed(piastres)}
+    </span>
   );
 }
 
-export function TabHeader({ app, title, desktopTitle = title, showAvatar = true }) {
-  return (
-    <div className="tab-header">
-      <LogoMark size={32} />
-      <span className="grow">
-        <span className="mobile-only">{title}</span>
-        <span className="desktop-only">{desktopTitle}</span>
+// ---------- rows ----------
+
+export const Panel = ({ className = "", ...props }) => (
+  <div className={`rounded-panel border border-line bg-surface ${className}`} {...props} />
+);
+
+// A person or thing in a list. end: something on the right. children: buttons on the right.
+export function ListRow({ picture, title, sub, subClass = "", end, onClick, children }) {
+  const text = (
+    <>
+      {picture}
+      <span className="grid min-w-0 flex-1 text-left">
+        <span className="truncate text-[15px]/[20px] font-semibold">{title}</span>
+        {sub && <span className={`truncate text-[13px]/[20px] text-muted ${subClass}`}>{sub}</span>}
       </span>
-      {showAvatar && (
-        <button className="avatar-btn" onClick={() => app.go("profile")} aria-label="Profile">
-          {initials(app.user.name)}
-        </button>
+      {end}
+    </>
+  );
+  return (
+    <li className="flex items-center gap-3">
+      {onClick ? (
+        <button type="button" onClick={onClick} className="-mx-2 flex min-h-16 max-[941px]:min-h-15 min-w-0 flex-1 items-center gap-3.5 rounded-control px-2 hover:bg-raised/60">{text}</button>
+      ) : (
+        <div className="flex min-h-16 min-w-0 flex-1 items-center gap-3.5">{text}</div>
       )}
-    </div>
+      {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
+    </li>
   );
 }
 
-export function NavRow({ icon, title, sub, onClick, arrow = true }) {
+export const SmallButton = ({ look = "quiet", ...props }) => (
+  <Button look={look} className="min-h-11! px-4! text-[14px]!" {...props} />
+);
+
+export function TxnList({ app, list, showDate = false }) {
+  if (list.length === 0) return <p className="py-3 text-muted">No transactions yet.</p>;
   return (
-    <button type="button" className="nav-row" onClick={onClick}>
-      <span className="tile"><Icon name={icon} /></span>
-      <span className="txt">
-        <span className="t">{title}</span>
-        {sub && <span className="s">{sub}</span>}
-      </span>
-      {arrow && <Icon name="chevronRight" className="chev" />}
-    </button>
+    <ul>
+      {list.map((txn) => <TxnRow key={txn.id} app={app} txn={txn} showDate={showDate} />)}
+    </ul>
   );
 }
 
-export function Line({ label, value, total = false }) {
+function TxnRow({ app, txn, showDate }) {
+  const { icon, title, verb } = txnInfo(txn);
+  const day = showDate ? ` ${dayName(txn.time) === shortDate(txn.time) ? "on " : ""}${dayName(txn.time)}` : "";
   return (
-    <div className={total ? "line total" : "line"}>
-      <span className="l">{label}</span>
-      <span className="v">{value}</span>
-    </div>
+    <ListRow
+      picture={<Avatar name={title} icon={icon} />}
+      title={title}
+      sub={`${verb}${day} at ${clockText(txn.time)}`}
+      end={<Amount piastres={walletChange(txn)} isHidden={app.isHidden} />}
+      onClick={() => app.setSheet({ type: "receipt", txn })}
+    />
   );
 }
 
-// rows: extra [label, value] pairs above the amount. children: extra lines below the total.
-export function Summary({ amount, feeValue = fee(amount), rows = [], children }) {
+export function SendSteps({ current }) {
   return (
-    <div className="card pad14 summary">
-      {rows.map(([label, value]) => <Line key={label} label={label} value={value} />)}
-      <Line label="Amount" value={egp(amount)} />
-      <Line label="Fee 1%" value={egp(feeValue)} />
-      <Line label="Total" value={egp(amount + feeValue)} total />
-      {children}
-    </div>
-  );
-}
-
-function TxnRow({ app, txn, className }) {
-  const info = txnInfo(txn);
-  // Money in shows the amount. Money out shows what left the wallet: amount + fee.
-  const amount = info.incoming ? `+${egp(txn.amount)}` : `−${egp(txn.amount + txn.fee)}`;
-  const openReceipt = () => app.setSheet({ type: "receipt", txn });
-
-  return (
-    <button
-      className={className}
-      onClick={openReceipt}
-      aria-label={`${info.title}, ${when(txn.time)}, ${amount}`}
-    >
-      <span className={info.incoming ? "tile tile-in" : "tile"}><Icon name={info.icon} /></span>
-      <span className="txt">
-        <span className="t">{info.title}</span>
-        <span className="s">{info.sub ? `${info.sub} · ` : ""}{when(txn.time)}</span>
-      </span>
-      <span className={info.incoming ? "amt in" : "amt"}>{amount}</span>
-    </button>
-  );
-}
-
-// mobileCount: rows after this number only show on desktop.
-export function TxnList({ app, list, mobileCount = list.length }) {
-  if (list.length === 0) {
-    return (
-      <div className="card empty">
-        <Icon name="history" />
-        <b>No transactions yet</b>
-        <span>Wallet transactions will appear here.</span>
-      </div>
-    );
-  }
-  return (
-    <div className="card tight txn-list">
-      {list.map((txn, index) => (
-        <TxnRow
-          key={txn.id}
-          app={app}
-          txn={txn}
-          className={index < mobileCount ? "txn" : "txn desktop-only"}
-        />
+    <ol className="flex gap-6 text-[14px]/[20px] text-muted">
+      {["Recipient", "Amount", "PIN"].map((label) => (
+        <li key={label} aria-current={current === label ? "step" : undefined}
+          className="aria-[current=step]:font-semibold aria-[current=step]:text-ink">{label}</li>
       ))}
-    </div>
+    </ol>
+  );
+}
+
+// A locked service, with the reason.
+export function LockedButton({ children, className = "" }) {
+  return (
+    <Button look="quiet" disabled className={className}>
+      <Icon name="lock" /> {children}
+    </Button>
   );
 }

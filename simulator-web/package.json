@@ -1,0 +1,22 @@
+{
+  "name": "sahl-simulator-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5184 --strictPort",
+    "build": "vite build",
+    "test": "node --test tests/*.test.js",
+    "preview": "vite preview --port 5184 --strictPort"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^7.3.8"
+  }
+}

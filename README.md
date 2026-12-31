@@ -1,16 +1,21 @@
-# Zilo-Cash
+# Sahl
 
-A mobile wallet similar to Vodafone Cash, built in three steps:
+A mobile wallet similar to Vodafone Cash. It was first called Zilo-Cash, so the database,
+the Django project (`zilo_cash`, `zilo`) and some code keep that name. It was built in steps:
 
 | Step | Folder | What it is |
 |---|---|---|
 | **Task 1** | `task-1/` | Terminal app in plain Python OOP, saves to `accounts.json` |
 | **Task 2** | `task-2/` | Database design: diagrams, normalization, MySQL code |
 | **Task 3** | `task-3/` | Web API: Django + DRF + dynamic-rest on PostgreSQL, with Django admin and Swagger docs |
+| **Website** | `task-5/` | React wallet and admin panel that use the API |
+| **Operator portal** | `simulator-web/` | Separate website for the pretend bank, ATM and SMS phone (port 5184) |
+| **Phone app** | `mobile-app/sahl_flutter/` | Flutter app that uses the API |
 
 Each step builds on the one before. The OOP classes from task 1 became the
-tables in task 2 and the Django models in task 3, and the business rules are
-the same in all three.
+tables in task 2 and the Django models in task 3, and the basic money rules are
+the same in all three. National ID checks, the ATM and bank deposits are only in task 3
+and its apps.
 
 ---
 
@@ -20,17 +25,23 @@ the same in all three.
 create account, log in, change PIN, check balance, cash in, cash out,
 send money to another customer, recharge mobile credit, check and pay bills
 (electricity, water, gas, internet), pay school/college fees, view history,
-delete account.
+make a 24-hour virtual card, add friends, ask friends for money, delete account.
+(The card and friends are in task 2, task 3, the website and the iPhone app.)
 
-**Admin:** view customers, view all transactions, view Zilo's profit.
+In task 3, a customer also uploads a National ID, asks the bank for deposits and takes cash
+out of the Sahl ATM with an SMS code.
+
+**Admin:** view customers, view all transactions, view Sahl's profit, check National IDs,
+pause a customer and put cash into the ATM.
 
 ### Rules (same in every task)
 
 | Rule | Value |
 |---|---|
-| Zilo fee | **1%** of every operation, rounded to 2 decimals. It goes to Zilo's account. |
+| Sahl fee | **1%** of every operation, rounded to 2 decimals. It goes to Sahl's profit account. |
 | Cash in | Money comes in, then the 1% fee is taken from it |
 | Cash out / send / pay | The customer pays amount + 1% fee |
+| 24-hour card | Limit 50 to 5,000 EGP plus the 1% fee. Unspent money comes back when the card ends |
 | Mobile recharge | 30% tax: paying 100 EGP gives **70 EGP** credit |
 | Reference ID | `ZL000001`, `ZL000002`, ... one per transaction |
 | Phone | 11 digits, starts with `01` |
@@ -89,7 +100,7 @@ The same wallet as a web API.
 
 | Requirement | How it's done |
 |---|---|
-| Django admin | `/admin/`: customers, companies, schools/colleges, bills, transactions, Zilo's profit. Admin = Django staff user. |
+| Django admin | `/admin/`: customers, companies, schools/colleges, bills, transactions, Sahl's profit. Admin = Django staff user. |
 | ORM models for the classes | Each class in `task-1/main.py` became a model in `zilo/models.py`. Inheritance is kept: `Customer(Account)`, `BillPayment(Payment(Transaction))` |
 | API for each action | One endpoint per menu action: `/api/cash-in/`, `/api/send/`, `/api/pay-bill/`, ... |
 | Filtering, sorting and more | `filter{amount.gte}=500`, `sort[]=-amount`, `include[]=customer.*`, `exclude[]=details`, `page`, `per_page` on every list |
@@ -104,10 +115,24 @@ cd task-3
 uv venv -p 3.12 .venv && source .venv/bin/activate
 uv pip install -r requirements.txt
 python manage.py migrate
-python manage.py seed          # 30 customers, bills, 145 transactions, admin user
-python manage.py runserver     # open http://localhost:8000/api/docs/
-python manage.py test zilo -v 2   # 34 tests, prints each one
+python manage.py seed          # 30 customers, bills, 150 transactions, admin user
+SIMULATORS_ENABLED=1 python manage.py runserver   # open http://localhost:8000/api/docs/
+python manage.py test zilo -v 2   # 262 tests, prints each one
 ```
+
+> **Warning: `SIMULATORS_ENABLED=1` is only for development and demos.** It opens public
+> endpoints that create money and that list customer names and phone numbers, without a login.
+> Never use it on a public server or with real data.
+
+> **Warning: auto-accept deposits (`auto_approve_deposits`).** While it is on, every deposit
+> adds money at once. While it is off, a deposit waits for the pretend bank. Turn it on before
+> you start the API without simulators. Otherwise deposits wait and nobody can decide them.
+
+National ID photos are saved in `task-3/private_kyc/`. Set `PRIVATE_KYC_ROOT` to use another
+folder. Keep it outside any folder that a web server sends out.
+
+The operator portal (`simulator-web/`) runs on port 5184 and needs the simulators on. The
+wallet website and the phone app have no link to it.
 
 | Login | |
 |---|---|
@@ -145,10 +170,13 @@ et3-project-1/
 │   ├── NORMALIZATION.md
 │   ├── SQL-CODE.md
 │   └── *.png
-└── task-3/                 Task 3: Django API
-    ├── README.md
-    ├── requirements.txt
-    ├── manage.py
-    ├── zilo_cash/          settings + main URLs
-    └── zilo/               models, wallet, API, admin, tests, seed
+├── task-3/                 Task 3: Django API
+│   ├── README.md
+│   ├── requirements.txt
+│   ├── manage.py
+│   ├── zilo_cash/          settings + main URLs
+│   └── zilo/               models, wallet, API, admin, tests, seed
+├── task-5/                 React website (wallet and admin)
+├── simulator-web/          operator portal: pretend bank, ATM and SMS phone
+└── mobile-app/             sahl_flutter/ (Flutter app), ZiloCash/ (older iPhone app)
 ```

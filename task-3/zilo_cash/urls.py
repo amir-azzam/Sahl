@@ -3,8 +3,8 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
-admin.site.site_header = "Zilo-Cash admin"
-admin.site.site_title = "Zilo-Cash admin"
+admin.site.site_header = "Sahl admin"
+admin.site.site_title = "Sahl admin"
 admin.site.index_title = "Customers, transactions, companies and bills"
 
 urlpatterns = [

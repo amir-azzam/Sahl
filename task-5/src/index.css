@@ -1,0 +1,51 @@
+@import "tailwindcss" source("./");
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/fonts/PlusJakartaSans-VF.ttf") format("truetype"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/fonts/JetBrainsMono-VF.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
+
+@theme static {
+  --color-*: initial;
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --spacing: 4px;
+  --radius-control: 12px;
+  --radius-panel: 20px;
+  --ease-sahl: cubic-bezier(.2, .7, .2, 1);
+  --animate-print: print .7s var(--ease-sahl);
+  @keyframes print { from { transform: translateY(-100%); } }
+
+  --color-page: #F8F8F6; --color-surface: #FFFFFF; --color-raised: #F0F0EC;
+  --color-line: rgb(17 17 19 / .08); --color-edge: #8E8E96;
+  --color-ink: #111113; --color-secondary: #52525A; --color-muted: #6B6B74; --color-locked: #6F6F78;
+  --color-accent: #9A742B; --color-fill: #111113; --color-hover: #2C2C31; --color-on-fill: #FFFFFF; --color-soft: #F0F0EC;
+  --color-credit: #1D6F42; --color-warning: #FBF8F5; --color-warning-line: rgb(154 91 12 / .22); --color-on-warning: #9A5B0C;
+  --color-error: #C23B2B; --color-shade: rgb(13 13 15 / .44); --color-slot: #1C1C20; --color-rosette: rgb(154 116 43 / .12);
+  --color-open: #E6E6E1; --color-idle: #F8F8F6; --color-idle-line: rgb(17 17 19 / .08); --color-on-idle: #6F6F78;
+
+  /* The same in both themes */
+  --color-card: #1C1C20; --color-card-end: #121215; --color-on-card: #F5F5F3; --color-engraving: #D6B46E;
+  --color-danger: #B93829; --color-danger-hover: #A53022; --color-paper: #FCFCFA; --color-on-paper: #111113;
+}
+
+@layer base {
+  :root { color-scheme: light; }
+  [data-theme=dark] {
+    color-scheme: dark;
+    --color-page: #0D0D0F; --color-surface: #151518; --color-raised: #1F1F24;
+    --color-line: rgb(255 255 255 / .08); --color-edge: #7C7C87;
+    --color-ink: #F5F5F3; --color-secondary: #B4B4BD; --color-muted: #9E9EA8; --color-locked: #80808A;
+    --color-accent: #D6B46E; --color-fill: #F5F5F3; --color-hover: #FFFFFF; --color-on-fill: #0D0D0F; --color-soft: #1F1F24;
+    --color-credit: #8CC5A3; --color-warning: #1A1613; --color-warning-line: rgb(229 165 75 / .22); --color-on-warning: #E5A54B;
+    --color-error: #F69486; --color-shade: rgb(0 0 0 / .64); --color-slot: #000000; --color-rosette: rgb(214 180 110 / .14);
+    --color-open: #2B2B31; --color-idle: #1E1E24; --color-idle-line: rgb(255 255 255 / .14); --color-on-idle: #B4B4BD;
+  }
+  body { @apply bg-page font-sans text-[15px]/[24px] text-ink antialiased; }
+  body:has(dialog[open]) { overflow: hidden; }
+  h1 { @apply text-[32px]/[40px] font-semibold tracking-[-0.02em] max-[941px]:text-[28px]/[36px]; }
+  h2, h3 { @apply text-[18px]/[24px] font-semibold tracking-[-0.01em] max-[941px]:text-[17px]/[24px]; }
+  button:enabled, select:enabled { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  [tabindex="-1"]:focus { outline: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+}

@@ -14,20 +14,28 @@ Each view sets a few plain attributes:
 The docstring is the title shown in Swagger. All docs code is in schema.py.
 """
 
+import re
+
 from django.db.models import Q
+from drf_spectacular.utils import extend_schema
 from dynamic_rest.viewsets import DynamicModelViewSet
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from . import serializers as s
-from .models import (Bill, BillPayment, Company, Customer, Institution,
+from .deposits import Deposits
+from .friends import Friends
+from .models import (Bill, BillPayment, Company, Customer, DepositRequest, Institution,
                      MobileRecharge, TuitionPayment)
 from .permissions import IsCustomer, IsStaffOrReadOnly
-from .wallet import Wallet
+from .wallet import KycRequired, Wallet
 
 wallet = Wallet()
+friends = Friends(wallet)
+deposits = Deposits(wallet)
 
 # group names in the Swagger docs
 ACCOUNT = "1. Account"
@@ -35,6 +43,10 @@ MONEY = "2. Money"
 PAYMENTS = "3. Payments"
 ADMIN = "4. Admin"
 LISTS = "5. Lists (filter / sort)"
+CARD = "6. Card"
+FRIENDS = "7. Friends"
+IDENTITY = "8. Identity"
+SIMULATORS = "9. Simulators"
 TRUE_OR_FALSE = "true or false"
 
 
@@ -51,14 +63,20 @@ class WalletView(GenericAPIView):
 
     def handle_exception(self, exc):
         """The Wallet raises ValueError("Not enough balance.") etc.
-        Turn that into a 400 error message instead of a server crash."""
+        Turn that into a 400 error message instead of a server crash.
+        KycRequired is a ValueError too, but it means "not allowed yet": 403."""
+        if isinstance(exc, KycRequired):
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         if isinstance(exc, ValueError):
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return super().handle_exception(exc)
 
     def get_customer(self):
-        """The customer who owns the token."""
-        return self.request.user.customer
+        """The customer who owns the token. A card older than 24 hours is closed first."""
+        customer = self.request.user.customer
+        if wallet.close_expired_card(customer):
+            customer.refresh_from_db()  # the balance just changed
+        return customer
 
     def read(self):
         """Checks the request body against serializer_class and returns it."""
@@ -86,11 +104,20 @@ class RegisterView(WalletView):
         return Response(s.ProfileSerializer(customer).data, status=status.HTTP_201_CREATED)
 
 
+class LoginThrottle(AnonRateThrottle):
+    """Slows down somebody who tries every PIN."""
+
+    scope = "login"
+    rate = "20/min"
+
+
 class LoginView(WalletView):
     """Log in (returns a token)"""
 
     tag = ACCOUNT
     permission_classes = [AllowAny]
+    authentication_classes = []  # AnonRateThrottle does not count callers who send a token
+    throttle_classes = [LoginThrottle]
     serializer_class = s.LoginSerializer
     response_class = s.TokenResponseSerializer
 
@@ -151,24 +178,49 @@ class HistoryView(WalletView):
     """My transaction history (sent and received)"""
 
     tag = ACCOUNT
-    response_class = s.ReceiptSerializer(many=True)
+    response_class = s.HistorySerializer(many=True)
 
     def get(self, request):
-        transactions = wallet.history(self.get_customer()).select_related("customer")
-        return Response(s.ReceiptSerializer(transactions, many=True).data)
+        customer = self.get_customer()
+        transactions = wallet.history(customer).select_related("customer")
+        return Response(s.HistorySerializer(
+            transactions, many=True, context={"viewer": customer}).data)
 
 
 # ---------- 2. Money ----------
 
 class CashInView(WalletView):
-    """Cash in"""
+    """Cash in (a bank deposit)
+
+    201 with a receipt when the bank accepts at once. 202 when the request waits for the bank.
+    """
 
     tag = MONEY
     serializer_class = s.AmountSerializer
 
+    @extend_schema(responses={201: s.DepositReceiptSerializer, 202: s.DepositPendingSerializer})
     def post(self, request):
         data = self.read()
-        return self.receipt(wallet.cash_in(self.get_customer(), data["amount"]))
+        deposit = deposits.ask(self.get_customer(), data["amount"])
+        if deposit.status == DepositRequest.APPROVED:
+            return Response(s.DepositReceiptSerializer(deposit.transaction).data,
+                            status=status.HTTP_201_CREATED)
+        return Response(s.DepositPendingSerializer({
+            "deposit_status": deposit.status,
+            "request": deposit,
+            "detail": "Deposit request sent to the bank. Waiting for approval.",
+        }).data, status=status.HTTP_202_ACCEPTED)
+
+
+class DepositsView(WalletView):
+    """My bank deposits (the newest 20)"""
+
+    tag = MONEY
+    response_class = s.DepositsAnswerSerializer
+
+    def get(self, request):
+        rows = self.get_customer().deposit_requests.select_related("transaction")[:20]
+        return Response(s.DepositsAnswerSerializer({"deposits": rows}).data)
 
 
 class CashOutView(WalletView):
@@ -251,7 +303,7 @@ class CheckBillView(BillView):
         if amount == 0:
             message = "No bills. You're good to go."
         else:
-            message = f"Bill found: {amount} EGP (+ Zilo fee {fee} EGP)"
+            message = f"Bill found: {amount} EGP (+ fee {fee} EGP)"
         return Response(s.BillCheckResponseSerializer({
             "company": company.name,
             "bill_id": bill_id,
@@ -272,10 +324,210 @@ class PayBillView(BillView):
         return self.receipt(wallet.pay_bill(self.get_customer(), payment))
 
 
+# ---------- 6. Card ----------
+
+class CardView(WalletView):
+    """Base class for the card views."""
+
+    tag = CARD
+    response_class = s.CardAnswerSerializer
+
+    def answer(self, card, status_code=status.HTTP_200_OK):
+        return Response(s.CardAnswerSerializer({"card": card}).data, status=status_code)
+
+
+class MyCardView(CardView):
+    """My 24-hour card
+
+    GET gives the newest card, also when it is over (null if there never was one).
+    POST makes a new card: the wallet pays the limit + 1% fee.
+    """
+
+    serializer_class = s.CardInputSerializer
+    response_class = None
+
+    @extend_schema(request=None, responses=s.CardAnswerSerializer)
+    def get(self, request):
+        return self.answer(self.get_customer().cards.first())
+
+    @extend_schema(responses={201: s.NewCardAnswerSerializer})
+    def post(self, request):
+        data = self.read()
+        card, receipt = wallet.create_card(self.get_customer(), data["limit"], data["pin"])
+        answer = s.NewCardAnswerSerializer({"card": card, "receipt": receipt})
+        return Response(answer.data, status=status.HTTP_201_CREATED)
+
+
+class RevealCardView(CardView):
+    """Show the card number and CVV (needs the PIN)"""
+
+    serializer_class = s.PinSerializer
+    response_class = s.CardSecretsSerializer
+
+    def post(self, request):
+        data = self.read()
+        card = wallet.reveal_card(self.get_customer(), data["pin"])
+        return Response(s.CardSecretsSerializer(card).data)
+
+
+class FreezeCardView(CardView):
+    """Freeze the card (the 24 hours keep running)"""
+
+    def post(self, request):
+        return self.answer(wallet.set_card_frozen(self.get_customer(), True))
+
+
+class UnfreezeCardView(CardView):
+    """Unfreeze the card"""
+
+    def post(self, request):
+        return self.answer(wallet.set_card_frozen(self.get_customer(), False))
+
+
+class EndCardView(CardView):
+    """End the card now (unspent money goes back to the wallet)"""
+
+    def post(self, request):
+        return self.answer(wallet.end_card(self.get_customer()))
+
+
+class TestPurchaseView(CardView):
+    """Pretend shop, to try the card (there is no real bank)"""
+
+    serializer_class = s.TestPurchaseSerializer
+    response_class = {201: s.CardAnswerSerializer}
+
+    def post(self, request):
+        card = wallet.buy_with_card(self.get_customer(), **self.read())
+        return self.answer(card, status.HTTP_201_CREATED)
+
+
+# ---------- 7. Friends ----------
+
+class LookupThrottle(UserRateThrottle):
+    """Stops somebody from trying thousands of numbers to collect names."""
+
+    scope = "lookup"
+    rate = "30/min"
+
+
+class ContactsThrottle(UserRateThrottle):
+    scope = "contacts"
+    rate = "10/min"
+
+
+class FriendsView(WalletView):
+    """Base class for the friends views."""
+
+    tag = FRIENDS
+    response_class = s.MessageSerializer
+
+
+class LookupView(FriendsView):
+    """Who has this phone number?"""
+
+    serializer_class = s.PhoneSerializer
+    response_class = s.PersonSerializer
+    throttle_classes = [LookupThrottle]
+
+    def post(self, request):
+        person = friends.lookup(self.get_customer(), self.read()["phone"])
+        return Response(s.PersonSerializer(person).data)
+
+
+class ContactsView(FriendsView):
+    """Which of my contacts have a wallet? (nothing is saved)"""
+
+    serializer_class = s.ContactsInputSerializer
+    response_class = s.ContactsAnswerSerializer
+    throttle_classes = [ContactsThrottle]
+
+    def post(self, request):
+        people = friends.match_contacts(self.get_customer(), self.read()["phones"])
+        return Response(s.ContactsAnswerSerializer({"people": people}).data)
+
+
+class FriendListsView(FriendsView):
+    """My friends, friend requests and blocked people"""
+
+    response_class = s.FriendListsSerializer
+
+    def get(self, request):
+        return Response(s.FriendListsSerializer(friends.lists(self.get_customer())).data)
+
+
+class AddFriendView(FriendsView):
+    """Send a friend request"""
+
+    serializer_class = s.PhoneSerializer
+    response_class = s.PersonSerializer
+
+    def post(self, request):
+        person = friends.add(self.get_customer(), self.read()["phone"])
+        return Response(s.PersonSerializer(person).data)
+
+
+class FriendPageView(FriendsView):
+    """One friend: payments and money requests between us"""
+
+    response_class = s.FriendPageSerializer
+
+    @extend_schema(operation_id="friend_page")
+    def get(self, request, pk):
+        return Response(s.FriendPageSerializer(friends.page(self.get_customer(), pk)).data)
+
+
+class FriendActionView(FriendsView):
+    """Accept, decline, cancel, remove, block or unblock a person"""
+
+    action = None  # set in urls.py: the method of Friends to call
+
+    def post(self, request, pk):
+        message = getattr(friends, self.action)(self.get_customer(), pk)
+        return Response({"detail": message})
+
+
+class MoneyRequestsView(FriendsView):
+    """Money requests between me and my friends"""
+
+    serializer_class = s.MoneyRequestInputSerializer
+    response_class = None
+
+    @extend_schema(request=None, responses=s.MoneyRequestsAnswerSerializer)
+    def get(self, request):
+        rows = friends.money_requests(self.get_customer())
+        return Response(s.MoneyRequestsAnswerSerializer({"requests": rows}).data)
+
+    @extend_schema(responses={201: s.MoneyRequestSerializer})
+    def post(self, request):
+        row = friends.ask_money(self.get_customer(), **self.read())
+        return Response(s.MoneyRequestSerializer(row).data, status=status.HTTP_201_CREATED)
+
+
+class PayMoneyRequestView(FriendsView):
+    """Pay a friend's money request (needs the PIN)"""
+
+    serializer_class = s.PinSerializer
+    response_class = {201: s.ReceiptSerializer}
+
+    def post(self, request, pk):
+        return self.receipt(friends.pay_request(self.get_customer(), pk, self.read()["pin"]))
+
+
+class CloseMoneyRequestView(FriendsView):
+    """Decline a friend's money request, or cancel my own"""
+
+    action = None  # set in urls.py: "decline_request" or "cancel_request"
+
+    def post(self, request, pk):
+        message = getattr(friends, self.action)(self.get_customer(), pk)
+        return Response({"detail": message})
+
+
 # ---------- 4. Admin ----------
 
 class ProfitView(WalletView):
-    """Zilo profit (staff only)"""
+    """Sahl profit (staff only)"""
 
     tag = ADMIN
     permission_classes = [IsAdminUser]
@@ -298,7 +550,8 @@ class ListViewSet(DynamicModelViewSet):
 
 
 TRANSACTION_FILTERS = [
-    ("filter{kind}", "Cash in, Cash out, Send money, Bill, Tuition or Mobile recharge"),
+    ("filter{kind}", "Cash in, Cash out, Send money, Bill, Tuition, "
+                       "Mobile recharge, 24-hour card or Card refund"),
     ("filter{amount.gte}", "Amount at least"),
     ("filter{amount.lte}", "Amount at most"),
     ("filter{time.gte}", "From date, e.g. 2026-11-01"),
@@ -382,11 +635,41 @@ class OwnTransactionsMixin:
         return rows.filter(Q(customer__user=user) | Q(receiver__user=user))
 
 
+LATIN_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def clean_phone(typed):
+    """ "+20 119-876" -> "0119876". Empty text when it is not a phone number."""
+    text = re.sub(r"[\s()-]", "", typed.translate(LATIN_DIGITS))
+    text = re.sub(r"^(\+|00)?20(?=1)", "0", text)
+    return text if re.fullmatch(r"[0-9]{1,11}", text) else ""
+
+
 class TransactionViewSet(OwnTransactionsMixin, ListViewSet):
     """All transactions (customers see only their own)."""
 
     serializer_class = s.TransactionSerializer
-    filter_examples = TRANSACTION_FILTERS
+    filter_examples = TRANSACTION_FILTERS + [
+        ("customer_phone", "Sender or receiver phone, or its first digits")]
+
+    def get_queryset(self, queryset=None):
+        rows = super().get_queryset(queryset)
+        # there is no request while the Swagger schema is built
+        params = self.request.query_params if self.request else {}
+        typed = params.get("customer_phone") or params.get("phone") or ""
+        if not typed.strip():
+            return rows
+        digits = clean_phone(typed)
+        if not digits:
+            return rows.none()  # bad text must not list every row
+        return rows.filter(Q(customer__phone__startswith=digits)
+                           | Q(receiver__phone__startswith=digits))
+
+    def list(self, request, *args, **kwargs):
+        customer = getattr(request.user, "customer", None)
+        if customer:
+            wallet.close_expired_card(customer)  # so its refund is already in the list
+        return super().list(request, *args, **kwargs)
 
 
 class BillPaymentViewSet(OwnTransactionsMixin, ListViewSet):

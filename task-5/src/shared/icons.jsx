@@ -1,68 +1,71 @@
-// Small line icons (24x24, stroke = currentColor), drawn to match the iPhone app's SF Symbols.
-// Paths are trusted constants, so rendering them as raw SVG markup is safe.
-const ICON_PATHS = {
-  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
-  history: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/>',
-  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-  cashIn: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 15v5h14v-5"/>',
-  cashOut: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v5h14v-5"/>',
-  send: '<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4z"/>',
-  bill: '<path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 12h7M9 16h7"/>',
-  cap: '<path d="M2 9 12 4l10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/><path d="M22 9v6"/>',
-  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
-  chevronRight: '<path d="m9 6 6 6-6 6"/>',
-  chevronLeft: '<path d="m15 6-6 6 6 6"/>',
-  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-  eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  check: '<path d="m4 12 5 5L20 6"/>',
-  warning: '<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
-  close: '<path d="M6 6l12 12M18 6 6 18"/>',
-  share: '<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v8h14v-8"/>',
-  logout: '<path d="M15 4h4v16h-4"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/>',
-  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 14h10l1-14M9 7V4h6v3"/>',
-  drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/>',
-  flame: '<path d="M12 22a7 7 0 0 0 7-7c0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9a7 7 0 0 0 7 7z"/>',
-  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><path d="M12 19.5h.01"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
-  receive: '<path d="M17 7 7 17"/><path d="M16 17H7V8"/>',
-  swap: '<path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/>',
+// Icon outlines from Tabler Icons (MIT), 24x24, drawn with currentColor.
+// The paths are trusted constants.
+const PATHS = {
+  home: "M5 12l-2 0l9 -9l9 9l-2 0 M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7 M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
+  card: "M3 8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -8 M3 10l18 0 M7 15l.01 0 M11 15l2 0",
+  send: "M17 7l-10 10 M8 7l9 0l0 9",
+  receive: "M17 7l-10 10 M16 17l-9 0l0 -9",
+  friends: "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2 M16 3.13a4 4 0 0 1 0 7.75 M21 21v-2a4 4 0 0 0 -3 -3.85",
+  history: "M12 8l0 4l2 2 M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5",
+  deposit: "M12 5l0 14 M5 12l14 0",
+  withdraw: "M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0 M3 8a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -8 M18 12h.01 M6 12h.01",
+  bills: "M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2m4 -14h6m-6 4h6m-2 4h2",
+  tuition: "M22 9l-10 -4l-10 4l10 4l10 -4v6 M6 10.6v5.4a6 3 0 0 0 12 0v-5.4",
+  phone: "M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14 M11 4h2 M12 17v.01",
+  id: "M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -10 M7 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M15 8l2 0 M15 12l2 0 M7 16l10 0",
+  lock: "M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6 M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0 M8 11v-4a4 4 0 1 1 8 0v4",
+  eye: "M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0 M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6",
+  hide: "M10.585 10.587a2 2 0 0 0 2.829 2.828 M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87 M3 3l18 18",
+  moon: "M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008",
+  sun: "M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7",
+  next: "M9 6l6 6l-6 6",
+  previous: "M15 6l-6 6l6 6",
+  search: "M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6",
+  copy: "M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666 M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1",
+  check: "M5 12l5 5l10 -10",
+  close: "M18 6l-12 12 M6 6l12 12",
+  freeze: "M10 4l2 1l2 -1 M12 2v6.5l3 1.72 M17.928 6.268l.134 2.232l1.866 1.232 M20.66 7l-5.629 3.25l.01 3.458 M19.928 14.268l-1.866 1.232l-.134 2.232 M20.66 17l-5.629 -3.25l-2.99 1.738 M14 20l-2 -1l-2 1 M12 22v-6.5l-3 -1.72 M6.072 17.732l-.134 -2.232l-1.866 -1.232 M3.34 17l5.629 -3.25l-.01 -3.458 M4.072 9.732l1.866 -1.232l.134 -2.232 M3.34 7l5.629 3.25l2.99 -1.738",
+  camera: "M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2 M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0",
+  upload: "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2 M7 9l5 -5l5 5 M12 4l0 12",
+  back: "M5 12l14 0 M5 12l6 6 M5 12l6 -6",
+  clock: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 7v5l3 3",
+  company: "M3 21l18 0 M9 8l1 0 M9 12l1 0 M9 16l1 0 M14 8l1 0 M14 12l1 0 M14 16l1 0 M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16",
+  overview: "M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1 M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1 M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1 M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1",
+  transactions: "M7 10h14l-4 -4 M17 14h-14l4 4",
+  alert: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0 M12 8v4 M12 16h.01",
+  plus: "M12 5l0 14 M5 12l14 0",
+  shop: "M6.331 8h11.339a2 2 0 0 1 1.977 2.304l-1.255 8.152a3 3 0 0 1 -2.966 2.544h-6.852a3 3 0 0 1 -2.965 -2.544l-1.255 -8.152a2 2 0 0 1 1.977 -2.304 M9 11v-5a3 3 0 0 1 6 0v5",
+  bolt: "M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11",
+  drop: "M7.502 19.423c2.602 2.105 6.395 2.105 8.996 0c2.602 -2.105 3.262 -5.708 1.566 -8.546l-4.89 -7.26c-.42 -.625 -1.287 -.803 -1.936 -.397a1.376 1.376 0 0 0 -.41 .397l-4.893 7.26c-1.695 2.838 -1.035 6.441 1.567 8.546",
+  flame: "M12 10.941c2.333 -3.308 .167 -7.823 -1 -8.941c0 3.395 -2.235 5.299 -3.667 6.706c-1.43 1.408 -2.333 3.621 -2.333 5.882c0 3.764 3.134 6.412 7 6.412s7 -2.648 7 -6.412c0 -1.706 -1.008 -4.011 -2 -5.882c-1.063 2.158 -2.167 3.235 -5 2.235",
+  wifi: "M12 18l.01 0 M9.172 15.172a4 4 0 0 1 5.656 0 M6.343 12.343a8 8 0 0 1 11.314 0 M3.515 9.515c4.686 -4.687 12.284 -4.687 17 0",
+  key: "M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0 M15 9h.01",
+  logout: "M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2 M9 12h12l-3 -3 M18 15l3 -3",
+  trash: "M4 7l16 0 M10 11l0 6 M14 11l0 6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
 };
 
-export function Icon({ name, className = "" }) {
-  return (
-    <svg className={`ic ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: ICON_PATHS[name] || "" }} />
-  );
-}
+const FILLED = {
+  home: "M12.707 2.293l9 9c.63 .63 .184 1.707 -.707 1.707h-1v6a3 3 0 0 1 -3 3h-1v-7a3 3 0 0 0 -2.824 -2.995l-.176 -.005h-2a3 3 0 0 0 -3 3v7h-1a3 3 0 0 1 -3 -3v-6h-1c-.89 0 -1.337 -1.077 -.707 -1.707l9 -9a1 1 0 0 1 1.414 0m.293 11.707a1 1 0 0 1 1 1v7h-4v-7a1 1 0 0 1 .883 -.993l.117 -.007z",
+  card: "M22 10v6a4 4 0 0 1 -4 4h-12a4 4 0 0 1 -4 -4v-6h20zm-14.99 4h-.01a1 1 0 1 0 .01 2a1 1 0 0 0 0 -2m5.99 0h-2a1 1 0 0 0 0 2h2a1 1 0 0 0 0 -2zm5 -10a4 4 0 0 1 4 4h-20a4 4 0 0 1 4 -4h12z",
+};
 
-export function LogoMark({ size = 32 }) {
+// isActive: the filled outline, for the current Home or Card tab.
+export function Icon({ name, isActive = false, className = "size-5" }) {
+  const isFilled = isActive && Boolean(FILLED[name]);
   return (
-    <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="18" fill="#F7C55A" />
-      <path d="M20 20h24L20 44h24M25 32h14" fill="none" stroke="#0B1026" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className={`shrink-0 ${className}`} viewBox="0 0 24 24" fill={isFilled ? "currentColor" : "none"}
+      stroke={isFilled ? "none" : "currentColor"} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true">
+      <path d={isFilled ? FILLED[name] : PATHS[name]} />
     </svg>
   );
 }
 
-// Big gold coin with the Z, two crossing orbits, small gold dots and "EGP" (same as the iPhone app).
-export function OrbitLogo() {
+// The letters of "Sahl" from Plus Jakarta Sans 600. Never put a symbol beside them.
+export function Wordmark({ className = "h-7 max-[941px]:h-6" }) {
   return (
-    <svg className="orbit" viewBox="0 0 280 222" aria-hidden="true">
-      <ellipse cx="162" cy="83" rx="110" ry="60" transform="rotate(-20 162 83)" fill="none" className="orbit-line" />
-      <ellipse cx="124" cy="113" rx="120" ry="46" transform="rotate(12 124 113)" fill="none" className="orbit-line" />
-      <circle cx="140" cy="95" r="62" fill="#F7C55A" className="orbit-coin" />
-      <circle cx="140" cy="95" r="52" fill="none" stroke="#9A6A12" strokeOpacity="0.55" strokeWidth="1.2" />
-      <path d="M116 71h48l-48 48h48M125.6 95h28.8" fill="none" stroke="#1B2236" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="28" cy="113" r="4" className="orbit-dot" /><circle cx="242" cy="87" r="4.5" className="orbit-dot" />
-      <circle cx="82" cy="19" r="2" className="orbit-dot" /><circle cx="220" cy="161" r="2.5" className="orbit-dot" />
-      <text x="140" y="214" textAnchor="middle" className="orbit-egp">EGP</text>
+    <svg className={`w-auto shrink-0 ${className}`} viewBox="40 -765 1854 785" fill="currentColor" role="img" aria-label="Sahl">
+      <path d="M338 12Q268 12 208 -14Q148 -40 106 -87Q64 -133 44 -192L144 -234Q170 -166 223 -129Q275 -92 343 -92Q383 -92 413 -104Q442 -117 459 -140Q476 -162 476 -193Q476 -234 452 -258Q430 -282 384 -296L244 -340Q160 -366 117 -419Q73 -473 73 -545Q73 -608 104 -655Q134 -703 189 -730Q244 -757 314 -757Q380 -757 436 -733Q491 -710 530 -668Q570 -628 588 -574L490 -531Q468 -590 421 -622Q375 -654 314 -654Q277 -654 249 -641Q220 -628 205 -605Q190 -582 190 -551Q190 -515 212 -487Q236 -459 282 -444L413 -404Q502 -376 547 -326Q592 -276 592 -201Q592 -138 559 -90Q527 -42 470 -15Q413 12 338 12ZM835 12Q780 12 738 -7Q697 -26 674 -61Q651 -96 651 -142Q651 -186 670 -222Q690 -256 731 -280Q772 -304 834 -314L1022 -346V-256L856 -228Q811 -220 790 -199Q768 -178 768 -146Q768 -116 792 -96Q816 -77 852 -77Q898 -77 933 -97Q968 -116 987 -150Q1006 -184 1006 -225V-364Q1006 -404 976 -429Q946 -454 898 -454Q853 -454 819 -431Q786 -408 770 -370L676 -418Q691 -458 725 -488Q758 -518 804 -536Q850 -553 901 -553Q965 -553 1014 -529Q1064 -505 1091 -462Q1118 -420 1118 -364V0H1011V-98L1034 -95Q1014 -62 985 -38Q956 -14 918 -1Q880 12 835 12ZM1221 0V-757H1334V-435L1316 -449Q1336 -500 1380 -526Q1424 -553 1482 -553Q1542 -553 1588 -527Q1634 -501 1660 -455Q1686 -409 1686 -350V0H1574V-319Q1574 -360 1558 -388Q1543 -416 1516 -432Q1489 -448 1454 -448Q1420 -448 1392 -432Q1364 -416 1349 -388Q1334 -359 1334 -319V0ZM1777 0V-757H1890V0Z" />
     </svg>
   );
 }

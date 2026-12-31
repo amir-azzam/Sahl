@@ -1,28 +1,45 @@
 """
 python manage.py seed           fills an empty database with demo data
-python manage.py seed --reset   deletes all Zilo data first, then fills it again
+python manage.py seed --reset   deletes all wallet data first, then fills it again
 
 Creates:
 - staff user admin / admin123 (for /admin/ and staff-only endpoints)
-- Zilo's account, the 5 companies from main.py, 6 schools and colleges
+- the profit account, the 5 companies from main.py, 6 schools and colleges
 - 30 customers. Ahmed 1234, Mona 4321, Omar 1111. Everyone else's PIN
   is the last 4 digits of their phone number.
 - bills, and a mix of transactions made through the Wallet (so every fee and
   balance is correct), spread over the last 120 days
 - Omar is soft-deleted at the end, like in the SQL task
+- 50,000 EGP in the Sahl ATM pool and a few ATM deposits
+- everyone's National ID is approved, except 5 who show the other states:
+    Sara Mahmoud     in the 7 days
+    Youssef Ibrahim  being checked (a generated photo)
+    Nour El-Din      rejected
+    Hana Mostafa     past the deadline
+    Karim Fathy      paused by staff
+- 2 bank deposits that wait and 1 declined, with auto-accept on
+All people and ID numbers are invented.
 """
 
 import random
+import struct
+import zlib
 from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction as db
 from django.utils import timezone
 
-from zilo.models import (Account, Bill, BillPayment, Company, Customer, Institution,
-                         MobileRecharge, TuitionPayment, Transaction)
+from zilo.atm import Atm
+from zilo.deposits import Deposits
+from zilo.kyc import Kyc
+from zilo.models import (Account, AtmMovement, Bill, BillPayment, Block, CardPurchase, Company,
+                         Customer, DepositRequest, Friendship, Institution, KycSubmission,
+                         MobileRecharge, MoneyRequest, OtpCode, SmsMessage, Transaction,
+                         TuitionPayment, VirtualCard)
 from zilo.wallet import Wallet
 
 COMPANIES = [
@@ -67,6 +84,8 @@ CUSTOMERS = [
     ("Ibrahim Zaki", "01160606060", None),
 ]
 
+NO_BILL = "No bill."
+
 LANDLINES = ["0223456789", "0224681357", "0225551234", "0227778899", "0233334444", "0244445555"]
 
 SCHOOLS = [
@@ -79,12 +98,26 @@ SCHOOLS = [
 ]
 
 
+def sample_id_png(width=320, height=200):
+    """A plain grey card with a darker band, so no image file or package is needed."""
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    rows = b"".join(
+        b"\x00" + bytes([90, 90, 96] if y < height // 4 else [224, 224, 220]) * width
+        for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 class Command(BaseCommand):
     help = "Fill the database with demo customers, companies, bills and transactions."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true",
-                            help="Delete all Zilo data (not staff users) before seeding.")
+                            help="Delete all wallet data (not staff users) before seeding.")
 
     def handle(self, *args, **options):
         if options["reset"]:
@@ -93,26 +126,44 @@ class Command(BaseCommand):
             raise CommandError("The database already has customers. Use --reset to start over.")
         self.rng = random.Random(42)  # fixed seed: same data every time
         self.wallet = Wallet()
+        self.atm = Atm(self.wallet)
+        self.kyc = Kyc(self.wallet)
+        self.deposits = Deposits(self.wallet)
         with db.atomic():
             self.create_admin()
             self.wallet.get_zilo()
             companies = self.create_companies()
             self.institutions = self.create_institutions()
             customers = self.create_customers()
+            self.approve_everyone(customers)  # or the wallet refuses the transactions below
             self.create_bills(companies, customers)
             self.create_transactions(companies, customers)
             self.spread_times()
+            self.fill_atm(customers)  # after spread_times, so these happened today
+            self.empty_wallet(customers[2])
             self.wallet.delete_account(customers[2], "1111")  # Omar
+            people = {customer.name: customer for customer in customers}
+            self.create_bank_deposits(people)
+            self.create_demo_states(people)
 
         self.stdout.write(self.style.SUCCESS(
             f"Seeded {Customer.objects.count()} customers, {Company.objects.count()} companies, "
             f"{Institution.objects.count()} schools/colleges, {Bill.objects.count()} bills, "
             f"{Transaction.objects.count()} transactions. "
-            f"Zilo profit: {self.wallet.profit()} EGP"))
+            f"Sahl profit: {self.wallet.profit()} EGP"))
         self.stdout.write("Admin login: admin / admin123   Customer: 01012345678 / 1234")
 
     def reset(self):
         with db.atomic():
+            # these point at transactions, codes and customers, so they go first
+            for model in (AtmMovement, DepositRequest, SmsMessage, OtpCode):
+                model.objects.all().delete()
+            for submission in KycSubmission.objects.all():
+                submission.front_image.delete(save=False)
+                submission.back_image.delete(save=False)
+                submission.delete()
+            for model in (CardPurchase, VirtualCard, MoneyRequest, Friendship, Block):
+                model.objects.all().delete()  # these point at customers, so they go first
             Transaction.objects.all().delete()  # also deletes the payment rows
             Bill.objects.all().delete()
             users = User.objects.filter(customer__isnull=False)
@@ -142,6 +193,46 @@ class Command(BaseCommand):
             customers.append(self.wallet.create_account(name, phone, pin or phone[-4:]))
         return customers
 
+    def approve_everyone(self, customers):
+        for customer in customers:
+            customer.kyc_status = Customer.APPROVED
+            customer.save(update_fields=["kyc_status"])
+
+    def fill_atm(self, customers):
+        admin = User.objects.get(username="admin")
+        self.atm.refill(admin, Decimal("50000"))
+        for customer, amount in zip(customers[:2] + customers[8:9], (500, 200, 300)):
+            self.atm.deposit(customer.phone, Decimal(amount))
+
+    def create_bank_deposits(self, people):
+        """Requests for the bank page. None of them changes a balance."""
+        self.deposits.set_auto_approve(False)
+        self.deposits.ask(people["Ahmed Hassan"], Decimal("1250"))
+        self.deposits.ask(people["Mona Adel"], Decimal("500"))
+        self.deposits.decline(self.deposits.ask(people["Ahmed Hassan"], Decimal("300")))
+        self.deposits.set_auto_approve(True)
+
+    def create_demo_states(self, people):
+        """The other ID states, so every screen has somebody to show it."""
+        def reset(name, deadline=None):
+            customer = people[name]
+            customer.kyc_status = Customer.UNVERIFIED
+            customer.kyc_deadline = deadline
+            customer.save(update_fields=["kyc_status", "kyc_deadline"])
+            return customer
+
+        def upload(name, number):
+            photo = ContentFile(sample_id_png(), "id.png")
+            return self.kyc.submit(reset(name), number, name, photo)
+
+        reset("Sara Mahmoud", timezone.now() + Customer.KYC_DAYS)
+        upload("Youssef Ibrahim", "29001010000001")
+        self.kyc.review(User.objects.get(username="admin"),
+                        upload("Nour El-Din Samir", "29001010000002"), False,
+                        "The photo is blurry. Take it again in good light.")
+        reset("Hana Mostafa", timezone.now() - timedelta(days=1))
+        self.kyc.pause(people["Karim Fathy"], True)
+
     def random_amount(self, low, high, step=Decimal("1")):
         """A random amount between low and high, in steps of step."""
         return Decimal(self.rng.randrange(low, high + 1)) * step
@@ -169,8 +260,9 @@ class Command(BaseCommand):
                 action = self.rng.choice(actions)
                 try:
                     action(customer, customers)
-                except ValueError:
-                    pass  # e.g. not enough balance or no bill left: skip it
+                except ValueError as error:
+                    if str(error) not in ("Not enough balance.", NO_BILL):
+                        raise
 
         # 3. a few customers pay their internet bill
         internet = companies[-1]
@@ -198,8 +290,16 @@ class Command(BaseCommand):
     def pay_bill(self, customer, customers):
         bill = Bill.objects.filter(bill_id=customer.phone, is_paid=False).first()
         if bill is None:
-            raise ValueError("No bill.")
+            raise ValueError(NO_BILL)
         self.wallet.pay_bill(customer, BillPayment(company=bill.company, bill_id=bill.bill_id))
+
+    def empty_wallet(self, customer):
+        """Cashes everything out, because an account with money can't be deleted."""
+        customer.refresh_from_db()
+        while customer.balance > 0:
+            # taking the fee off the whole balance can leave a few piastres, so go again
+            self.wallet.cash_out(customer, customer.balance - self.wallet.calculate_fee(customer.balance))
+            customer.refresh_from_db()
 
     def spread_times(self):
         """Moves the transactions back in time (oldest first) over the last 120 days,

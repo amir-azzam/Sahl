@@ -1,5 +1,5 @@
 """
-Django settings for the Zilo-Cash project.
+Django settings for Sahl (the Django project is zilo_cash).
 
 Values that change between computers (secret key, database login) are read
 from environment variables. The defaults work for local development.
@@ -96,6 +96,13 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+
+# ID photos. Never inside STATIC or MEDIA: only kyc_api.py can send them.
+PRIVATE_KYC_ROOT = os.environ.get("PRIVATE_KYC_ROOT", str(BASE_DIR / "private_kyc"))
+
+# The pretend bank, ATM and phone. Public endpoints here create money, so they are off unless
+# somebody asks for them by name. DEBUG must not turn it on.
+SIMULATORS_ENABLED = os.environ.get("SIMULATORS_ENABLED", "0") == "1"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---------- Django REST Framework ----------
@@ -110,6 +117,9 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_SCHEMA_CLASS": "zilo.schema.ZiloAutoSchema",
+    # Without this the throttles trust X-Forwarded-For, and each invented address gets a new
+    # limit. A server behind a real proxy must set the number of its proxies.
+    "NUM_PROXIES": 0,
 }
 
 # ---------- dynamic-rest ----------
@@ -121,7 +131,7 @@ DYNAMIC_REST = {
 
 # ---------- API docs (Swagger / ReDoc) ----------
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Zilo-Cash API",
+    "TITLE": "Sahl API",
     "DESCRIPTION": (
         "Mobile wallet API. Log in with POST /api/login/, copy the token, click "
         "**Authorize** and type `Token <your token>`.\n\n"
@@ -136,9 +146,12 @@ SPECTACULAR_SETTINGS = {
     "SWAGGER_UI_SETTINGS": {"persistAuthorization": True},
     # keep the order from urls.py (not A-Z), so Swagger follows the menu order
     "SORT_OPERATIONS": False,
-    # two fields are called "kind" (transaction kind, school or college): give each its own name
+    # several fields are called "kind" or "status": give each set of choices its own name
     "ENUM_NAME_OVERRIDES": {
         "TransactionKindEnum": "zilo.models.Transaction.KIND_CHOICES",
         "InstitutionKindEnum": "zilo.models.Institution.KIND_CHOICES",
+        "CardStatusEnum": "zilo.models.VirtualCard.STATUS_CHOICES",
+        "KycSubmissionStatusEnum": "zilo.models.KycSubmission.STATUS_CHOICES",
+        "DepositStatusEnum": "zilo.models.DepositRequest.STATUS_CHOICES",
     },
 }

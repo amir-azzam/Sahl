@@ -1,69 +1,50 @@
-import React, { useState } from "react";
-import { Icon } from "../shared/icons.jsx";
+import { useState } from "react";
+import { Button, Field, Note, TextButton } from "../shared/controls.jsx";
+import { Wordmark } from "../shared/icons.jsx";
+import { useAction } from "../shared/useAction.js";
 import { getServer, login, setServer } from "./api.js";
-import { Brand, Field } from "./ui.jsx";
+import { go } from "./route.js";
+import { Panel } from "./ui.jsx";
 
-export function Login({ onLogin }) {
-  const [showPassword, setShowPassword] = useState(false);
-  const [isBusy, setIsBusy] = useState(false);
-  const [error, setError] = useState("");
+export function Login() {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [server, setServerText] = useState(getServer);
+  const [isPasswordShown, setIsPasswordShown] = useState(false);
+  const { run, isBusy, error } = useAction();
 
   async function submit(event) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setServer(form.get("server").trim());
-    setIsBusy(true);
-    setError("");
-    try {
-      await login(form.get("username").trim(), form.get("password"));
-      onLogin();
-    } catch (problem) {
-      setError(problem.message);
-      setIsBusy(false);
-    }
+    setServer(server.trim());
+    if (await run(() => login(username.trim(), password))) go("overview");
   }
 
   return (
-    <div className="login">
-      <form className="card" onSubmit={submit}>
-        <Brand size={40} />
-        <div>
-          <h1>Admin login</h1>
-          <p>Use your Django staff account.</p>
-        </div>
-        <Field id="username" label="Username" autoComplete="username" required autoFocus />
-        <Field id="password" label="Password">
-          <div className="pw">
-            <input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="pw-eye"
-              onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-            >
-              <Icon name={showPassword ? "eyeOff" : "eye"} />
-            </button>
+    <main className="grid min-h-screen place-items-center p-6">
+      <Panel className="w-full max-w-[400px] p-8">
+        <form className="grid gap-5" onSubmit={submit}>
+          <Wordmark />
+          <div>
+            <h1>Admin login</h1>
+            <p className="mt-1 text-secondary">Use your Django staff account.</p>
           </div>
-        </Field>
-        {error && <div className="err">{error}</div>}
-        <button className="btn btn-primary wide" disabled={isBusy}>Log in</button>
-        <details>
-          <summary>Server: {getServer()}</summary>
-          <Field
-            id="server"
-            label="Server address"
-            hint="Where Django runs, e.g. http://127.0.0.1:8000"
-            defaultValue={getServer()}
-          />
-        </details>
-      </form>
-    </div>
+          <Field id="username" label="Username" autoComplete="username" required autoFocus value={username} onChange={setUsername} />
+          <div className="grid gap-1">
+            <Field id="password" label="Password" type={isPasswordShown ? "text" : "password"} autoComplete="current-password"
+              required value={password} onChange={setPassword} />
+            <TextButton className="justify-self-start" aria-pressed={isPasswordShown} onClick={() => setIsPasswordShown(!isPasswordShown)}>
+              {isPasswordShown ? "Hide password" : "Show password"}
+            </TextButton>
+          </div>
+          {error && <Note isBad>{error}</Note>}
+          <Button type="submit" disabled={isBusy}>Log in</Button>
+          <details className="text-[14px]/[20px] text-muted">
+            <summary className="cursor-pointer py-2">Server: {server}</summary>
+            <Field id="server" label="Server address" hint="Where Django runs, e.g. http://127.0.0.1:8000"
+              value={server} onChange={setServerText} />
+          </details>
+        </form>
+      </Panel>
+    </main>
   );
 }
