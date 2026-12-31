@@ -1,215 +1,234 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { Button, Field, MoneyField, Note, Rows, Avatar } from "../shared/controls.jsx";
+import { CodeInput } from "../shared/CodeInput.jsx";
+import { whenText } from "../shared/dates.js";
+import { focusContent, openDialog } from "../shared/dialog.js";
 import { Icon } from "../shared/icons.jsx";
-import { useLoad } from "../shared/useLoad.js";
-import { checkPin, deleteAccount, getInstitutions, logout } from "./api.js";
-import { fullDate, txnInfo } from "./helpers.js";
-import { Banner, Line, LoadMessage, NavRow, PinBoxes, Summary } from "./ui.jsx";
+import { egp, readMoney } from "../shared/money.js";
+import { phoneText } from "../shared/phone.js";
+import { useAction } from "../shared/useAction.js";
+import * as api from "./api.js";
+import { Done } from "./FlowScreens.jsx";
+import { capital, firstName, txnInfo, walletAmount, walletChange } from "./helpers.js";
+import { Amount, Money, SendSteps } from "./ui.jsx";
 
 const SHEETS = {
-  confirm: ConfirmSheet,
-  showBalance: ShowBalanceSheet,
+  sent: ({ app }) => <Done app={app} inDialog />,
+  pin: PinSheet,
+  question: QuestionSheet,
+  notEnough: NotEnoughSheet,
+  receive: ReceiveSheet,
+  askMoney: AskMoneySheet,
   receipt: ReceiptSheet,
-  places: PlacesSheet,
-  logout: LogoutSheet,
-  delete: DeleteSheet,
 };
 
-// The glass panel that slides over the page. app.sheet.type picks what goes inside.
+function getTitle(sheet) {
+  if (sheet.type === "notEnough") return "Not enough money";
+  if (sheet.type === "receive") return "Receive money";
+  if (sheet.type === "askMoney") return `Ask ${firstName(sheet.person.name)} for money`;
+  if (sheet.type === "receipt") return "Receipt";
+  return sheet.title;
+}
+
+// The pop-up over the page. app.sheet.type picks what goes inside.
+// <dialog> keeps the Tab key inside, and openDialog gives the focus back when it closes.
 export function Sheet({ app }) {
-  const Content = SHEETS[app.sheet.type];
-  const close = () => app.setSheet(null);
+  const { sheet } = app;
+  const isBusy = useRef(false);
 
-  function closeOnBackground(event) {
-    if (event.target === event.currentTarget) close();
+  // Stay open while money is moving, so the customer sees how it ended.
+  function close() {
+    if (isBusy.current) return;
+    if (sheet.type === "sent") app.finishSend();
+    else app.setSheet(null);
+  }
+
+  function closeWithKey(event) {
+    event.preventDefault();
+    close();
   }
 
   return (
-    <div className={app.loggedIn ? "scrim in-app" : "scrim"} onClick={closeOnBackground}>
-      <div className="sheet" role="dialog" aria-modal="true">
-        <div className="grab" />
-        <Content app={app} sheet={app.sheet} close={close} />
-      </div>
-    </div>
+    <dialog ref={openDialog} aria-labelledby="sheet-title" onCancel={closeWithKey} onClose={close}
+      onMouseDown={(event) => event.target === event.currentTarget && close()}
+      className="m-auto max-h-[calc(100%-32px)] w-[min(440px,calc(100%-32px))] rounded-panel border border-line bg-surface p-0 text-ink backdrop:bg-shade max-[941px]:mb-0 max-[941px]:w-full max-[941px]:max-w-full max-[941px]:rounded-b-none">
+      <SheetBody key={sheet.id} app={app} sheet={sheet} busy={isBusy} close={close} />
+    </dialog>
   );
 }
 
-function SheetHead({ title, close }) {
-  return (
-    <div className="sheet-head">
-      <h2>{title}</h2>
-      <button className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
-    </div>
-  );
-}
+function SheetBody({ app, sheet, busy, close }) {
+  const Content = SHEETS[sheet.type];
+  const action = useAction();
 
-// PIN boxes plus a button. onSubmit(pin) asks Django, and its error is shown here.
-function PinCheck({ label, autoFocus = false, buttonClass, buttonContent, onSubmit }) {
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
-  const [isBusy, setIsBusy] = useState(false);
-  const input = useRef();
-
-  useEffect(() => {
-    if (autoFocus) input.current.focus({ preventScroll: true });
-  }, []);
-
-  function changePin(value) {
-    setPin(value);
-    setError("");
-  }
-
-  async function submit() {
-    setIsBusy(true); // stops a second click from paying twice
+  async function run(task) {
+    busy.current = true;
     try {
-      await onSubmit(pin);
-    } catch (submitError) {
-      setError(submitError.message);
-      setPin("");
-      setIsBusy(false);
+      return await action.run(task);
+    } finally {
+      busy.current = false;
     }
   }
 
   return (
-    <>
-      <PinBoxes id="sheet-pin" label={label} value={pin} onChange={changePin} inputRef={input} />
-      {error && <Banner>{error}</Banner>}
-      <button
-        className={`btn ${buttonClass}`}
-        disabled={pin.length !== 4 || isBusy}
-        onClick={submit}
-      >
-        {isBusy ? "Please wait…" : buttonContent}
-      </button>
-    </>
+    <div ref={focusContent} className="grid gap-5 p-6">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="sheet-title" tabIndex={-1}>{getTitle(sheet)}</h2>
+        <button type="button" aria-label="Close" onClick={close}
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-secondary hover:bg-raised">
+          <Icon name="close" />
+        </button>
+      </div>
+      {sheet.type === "pin" && app.place.page === "send" && <SendSteps current="PIN" />}
+      <Content app={app} sheet={sheet} action={{ ...action, run }} close={close} />
+    </div>
   );
 }
 
-function ConfirmSheet({ app, sheet, close }) {
-  const { request } = sheet;
-  return (
-    <>
-      <SheetHead title={request.title} close={close} />
-      <Summary amount={request.amount} feeValue={request.fee} rows={[["To", request.to]]} />
-      <PinCheck
-        label="Enter your 4-digit PIN"
-        autoFocus
-        buttonClass="btn-primary"
-        buttonContent={<><Icon name="lock" /> Confirm payment</>}
-        onSubmit={(pin) => app.pay(request, pin)}
-      />
-    </>
-  );
-}
+// Every PIN question. sheet.onPin(pin) asks Django, and its error is shown here.
+function PinSheet({ sheet, action }) {
+  const { rows, text, button, isDanger, onPin } = sheet;
+  const { run, isBusy, error, setError } = action;
+  const [pin, setPin] = useState("");
 
-function ShowBalanceSheet({ app, close }) {
-  async function submit(pin) {
-    await checkPin(app.user.phone, pin);
-    app.setHideBalance(false);
-    close();
+  function changePin(value) {
+    if (isBusy) return;
+    setPin(value);
+    setError("");
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (pin.length === 4 && !(await run(() => onPin(pin)))) {
+      setPin("");
+      document.getElementById("pin")?.focus();
+    }
   }
 
   return (
+    <form className="grid gap-5" onSubmit={submit} noValidate>
+      {rows && <Rows rows={rows} />}
+      {text && <p className="text-secondary">{text}</p>}
+      <CodeInput id="pin" label="Enter your 4-digit PIN" length={4} isSecret value={pin} onChange={changePin} error={error} />
+      <Button type="submit" look={isDanger ? "danger" : "primary"} isReady={pin.length === 4} disabled={isBusy}>
+        {isBusy ? "One moment…" : button}
+      </Button>
+    </form>
+  );
+}
+
+function QuestionSheet({ sheet, action, close }) {
+  const { run, isBusy, error } = action;
+  return (
     <>
-      <SheetHead title="Show balance" close={close} />
-      <PinCheck
-        label="Enter your 4-digit PIN"
-        autoFocus
-        buttonClass="btn-primary"
-        buttonContent={<><Icon name="eye" /> Show balance</>}
-        onSubmit={submit}
-      />
+      <p>{sheet.text}</p>
+      {error && <Note isBad>{error}</Note>}
+      <div className="grid gap-3">
+        <Button look={sheet.look || "danger"} disabled={isBusy} onClick={() => run(sheet.onYes)}>
+          {isBusy ? "One moment…" : sheet.button}
+        </Button>
+        <Button look="quiet" disabled={isBusy} onClick={close}>{sheet.no || "Keep as it is"}</Button>
+      </div>
     </>
   );
 }
 
-function ReceiptSheet({ app, sheet, close }) {
+function NotEnoughSheet({ app, sheet, close }) {
+  return (
+    <>
+      <p>{sheet.text} Your wallet doesn’t have enough for {egp(sheet.totalP)}, which includes the 1% fee.</p>
+      <div className="grid gap-3">
+        {!app.isLocked && <Button onClick={() => app.go("cashin")}>Deposit</Button>}
+        <Button look="quiet" onClick={close}>Close</Button>
+      </div>
+    </>
+  );
+}
+
+function ReceiveSheet({ app }) {
+  const friends = app.isLocked ? [] : app.people?.friends || [];
+  return (
+    <>
+      <p>Share your wallet number with the sender.</p>
+      <p className="font-mono text-[28px]/[36px] font-medium">{phoneText(app.user.phone)}</p>
+      <Button onClick={() => app.copy(app.user.phone, "Your number is copied")}>
+        <Icon name="copy" /> Copy my number
+      </Button>
+      {friends.length > 0 && (
+        <div className="grid gap-3">
+          <h3>Or ask a friend for money</h3>
+          <div className="flex flex-wrap gap-2">
+            {friends.map((person) => (
+              <button key={person.id} type="button" onClick={() => app.setSheet({ type: "askMoney", person })}
+                className="grid w-18 justify-items-center gap-1.5 rounded-control py-2 text-[13px]/[20px] font-medium hover:bg-raised">
+                <Avatar name={person.name} />
+                {firstName(person.name)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function AskMoneySheet({ app, sheet, action }) {
+  const { person, onDone } = sheet;
+  const { run, isBusy, error } = action;
+  const [typed, setTyped] = useState("");
+  const [note, setNote] = useState("");
+  const name = firstName(person.name);
+  const { piastres, error: amountError } = readMoney(typed);
+
+  async function ask() {
+    await api.askForMoney(person.phone, piastres, note.trim());
+    app.notify(`You asked ${name} for ${egp(piastres)}`);
+    app.refresh();
+    app.setSheet(null);
+    if (onDone) onDone();
+    else app.go("friend", { friendId: person.id });
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (piastres) run(ask);
+  }
+
+  return (
+    <form className="grid gap-4" onSubmit={submit} noValidate>
+      <MoneyField id="ask-amount" label="Amount" value={typed} onChange={setTyped} error={amountError} />
+      <Field id="ask-note" label="Note (optional)" placeholder="What is it for?" maxLength={60} value={note} onChange={setNote} />
+      <p className="text-secondary">{name} pays the fee if they accept.</p>
+      {error && <Note isBad>{error}</Note>}
+      <Button type="submit" isReady={Boolean(piastres)} disabled={isBusy}>{isBusy ? "One moment…" : "Ask for money"}</Button>
+    </form>
+  );
+}
+
+function ReceiptSheet({ app, sheet }) {
   const { txn } = sheet;
-  const info = txnInfo(txn);
-  return (
-    <>
-      <SheetHead title="Transaction receipt" close={close} />
-      <span className="badge">Completed</span>
-      <div>
-        <div className="receipt-title">{info.title}</div>
-        <div className="receipt-time">{fullDate(txn.time)}</div>
-      </div>
-      <Summary
-        amount={txn.amount}
-        feeValue={txn.isReceived ? 0 : txn.fee} // the sender paid the fee
-        rows={[[info.label, info.other]]}
-      >
-        <Line label="Reference" value={txn.ref} />
-      </Summary>
-      <button className="btn btn-primary" onClick={() => app.shareReceipt(txn)}>
-        <Icon name="share" /> Share receipt
-      </button>
-    </>
-  );
-}
-
-function PlacesSheet({ sheet, close }) {
-  const { data: places, error } = useLoad(getInstitutions, []);
-
-  function pick(place) {
-    sheet.onPick(place);
-    close();
-  }
+  const { title, label, other } = txnInfo(txn);
 
   return (
     <>
-      <SheetHead title={`Choose a ${sheet.kind.toLowerCase()}`} close={close} />
-      <div className="picker">
-        {!places && <LoadMessage error={error} />}
-        {places
-          ?.filter((place) => place.kind === sheet.kind)
-          .map((place) => (
-            <NavRow
-              key={place.id}
-              icon="cap"
-              title={place.name}
-              arrow={false}
-              onClick={() => pick(place)}
-            />
-          ))}
-      </div>
-    </>
-  );
-}
-
-function LogoutSheet({ app, close }) {
-  async function logOut() {
-    await logout().catch(() => {}); // log out here even when the server is off
-    app.endSession();
-  }
-
-  return (
-    <>
-      <SheetHead title="Log out?" close={close} />
-      <p className="sheet-text">You'll need your phone number and PIN to log back in.</p>
-      <button className="btn btn-danger" onClick={logOut}>
-        <Icon name="logout" /> Log out
-      </button>
-      <button className="btn btn-secondary" onClick={close}>Cancel</button>
-    </>
-  );
-}
-
-function DeleteSheet({ app, close }) {
-  async function submit(pin) {
-    await deleteAccount(pin);
-    app.endSession("Account deleted");
-  }
-
-  return (
-    <>
-      <SheetHead title="Delete account" close={close} />
-      <p className="sheet-text">This closes your wallet. Enter your PIN to confirm.</p>
-      <PinCheck
-        label="4-digit PIN"
-        buttonClass="btn-danger"
-        buttonContent={<><Icon name="trash" /> Delete my account</>}
-        onSubmit={submit}
+      <p><Amount piastres={walletChange(txn)} isHidden={app.isHidden} className="text-[28px]/[36px]!" /></p>
+      <Rows
+        rows={[
+          ...(!txn.person ? [["What", title]] : []),
+          [label, other],
+          ...(!txn.isReceived && txn.feeP > 0
+            ? [["Amount before fee", <Money piastres={txn.amountP} isHidden={app.isHidden} />]]
+            : []),
+          ["Time", capital(whenText(txn.time))],
+          ["Reference", txn.ref, "mono"],
+        ]}
       />
+      {/* the copied text has the amount in it */}
+      {!app.isHidden && (
+        <Button look="quiet" onClick={() => app.copyReceipt(txn.ref, walletAmount(txn))}>
+          <Icon name="copy" /> Copy receipt
+        </Button>
+      )}
     </>
   );
 }

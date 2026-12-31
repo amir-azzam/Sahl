@@ -1,364 +1,308 @@
-import React, { useState } from "react";
+// The contents of the side panel: two read-only views and three forms.
+import { useState } from "react";
+import { Button, Field, LoadMessage, MoneyField, Note, Rows, SelectField } from "../shared/controls.jsx";
+import { focusContent, openDialog } from "../shared/dialog.js";
 import { Icon } from "../shared/icons.jsx";
-import { api, getList } from "./api.js";
-import { byId, egp, phoneFmt, useLoad, when } from "./helpers.js";
-import { ActiveBadge, ErrorBox, Field, LoadingRows } from "./ui.jsx";
+import { signed } from "../shared/money.js";
+import { phoneText } from "../shared/phone.js";
+import { useQuery } from "../shared/query.js";
+import { useAction } from "../shared/useAction.js";
+import { api, post, queryText } from "./api.js";
+import { accountStatus, egp, KYC_NAMES, otherSide, walletChange, when } from "./helpers.js";
+import { customerQuery, customerTxnsQuery, listQuery, refreshAll } from "./queries.js";
+import { closePanel, notify } from "./uiState.js";
+import { Mono } from "./ui.jsx";
 
-// The contents of the side drawer: two read-only panels and three forms.
+const PANELS = {
+  txn: TransactionPanel,
+  customer: CustomerPanel,
+  bill: BillForm,
+  company: CompanyForm,
+  institution: InstitutionForm,
+};
 
-function PanelHead({ admin, title, sub, subClass }) {
+export function Drawer({ panel }) {
+  const Content = PANELS[panel.type];
+
+  function closeWithKey(event) {
+    event.preventDefault();
+    closePanel();
+  }
+
   return (
-    <div className="drawer-head">
-      <div>
-        <h2>{title}</h2>
-        <p className={subClass}>{sub}</p>
+    <dialog ref={openDialog} aria-labelledby="panel-title" onCancel={closeWithKey} onClose={closePanel}
+      onMouseDown={(event) => event.target === event.currentTarget && closePanel()}
+      className="my-0 mr-0 ml-auto h-full max-h-full w-[460px] max-w-full border-l border-line bg-surface p-0 text-ink backdrop:bg-shade">
+      <div key={panel.id} ref={focusContent} className="flex min-h-full flex-col gap-6 p-7">
+        <Content {...panel} />
       </div>
-      <button className="icon-btn" onClick={admin.closePanel} aria-label="Close">
+    </dialog>
+  );
+}
+
+function PanelHead({ title, sub }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <h2 id="panel-title" tabIndex={-1}>{title}</h2>
+        {sub && <p className="mt-1 text-[14px]/[20px] text-secondary">{sub}</p>}
+      </div>
+      <button type="button" aria-label="Close" onClick={closePanel}
+        className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-secondary hover:bg-raised">
         <Icon name="close" />
       </button>
     </div>
   );
 }
 
-function Row({ label, isBig = false, children }) {
-  return (
-    <div className={isBig ? "row big" : "row"}>
-      <span className="l">{label}</span>
-      <span className="v">{children}</span>
-    </div>
-  );
-}
-
-function PersonRow({ label, person, id }) {
-  return (
-    <Row label={label}>
-      {person?.name || `#${id}`}
+function TransactionPanel({ record: txn, people }) {
+  const who = (id) => (
+    <>
+      {people[id]?.name || `#${id}`}
       <br />
-      <span className="mono">{phoneFmt(person?.phone)}</span>
-    </Row>
+      <Mono>{phoneText(people[id]?.phone || "")}</Mono>
+    </>
   );
-}
+  const [otherName] = otherSide(txn, people);
 
-export function TransactionPanel({ admin, txn, people }) {
   return (
     <>
-      <PanelHead admin={admin} title={txn.kind} sub={when(txn.time)} />
-      <span className="badge ok" style={{ alignSelf: "flex-start" }}>Completed</span>
-      <div className="rows">
-        <Row label="Reference"><span className="mono">{txn.ref_id}</span></Row>
-        <PersonRow label="Customer" person={people[txn.customer]} id={txn.customer} />
-        {txn.receiver && (
-          <PersonRow label="Receiver" person={people[txn.receiver]} id={txn.receiver} />
-        )}
-        <Row label="Details">{txn.details}</Row>
-        <Row label="Amount">{egp(txn.amount)}</Row>
-        <Row label="Fee (Zilo profit)">{egp(txn.fee)}</Row>
-        <Row label="Total" isBig>{egp(Number(txn.amount) + Number(txn.fee))}</Row>
-      </div>
-      <p className="small-note">
-        Transactions are a money record, so they can't be edited or deleted.
-      </p>
+      <PanelHead title={txn.kind} sub={when(txn.time)} />
+      <Rows rows={[
+        ["Reference", <Mono>{txn.ref_id}</Mono>],
+        ["Customer", who(txn.customer)],
+        ...(txn.receiver ? [["Receiver", who(txn.receiver)]] : [["Other side", otherName]]),
+        ["Details", txn.details || "–"],
+        ["Amount", egp(txn.amount)],
+        ["Fee (Sahl profit)", egp(txn.fee)],
+        ["Customer’s wallet change", signed(walletChange(txn)), "total"],
+      ]} />
+      <p className="text-[14px]/[20px] text-muted">Transactions are a money record, so they can’t be edited or deleted.</p>
     </>
   );
 }
 
-export function CustomerPanel({ admin, customer }) {
+// Staff can pause an account and end the pause. It does not change the on/off switch.
+export function PauseButton({ customer }) {
+  const { run, isBusy, error } = useAction();
+  const isPaused = customer.kyc_paused;
+
+  async function change() {
+    const answer = await post(`staff/customers/${customer.id}/kyc-pause/`, { is_paused: !isPaused });
+    notify(answer.detail);
+    refreshAll();
+  }
+
+  return (
+    <div className="grid justify-items-start gap-2">
+      <Button look="quiet" disabled={isBusy} onClick={() => run(change)}>{isPaused ? "End pause" : "Pause account"}</Button>
+      {error && <Note isBad>{error}</Note>}
+    </div>
+  );
+}
+
+function CustomerPanel({ record }) {
+  const fresh = useQuery(customerQuery, [record.id]);
+  const customer = fresh.data || record;
   const isActive = customer.is_active;
+  const { run, isBusy, error } = useAction();
 
   async function toggleActive() {
     if (isActive && !confirm(`Turn off ${customer.name}'s account?`)) return;
-    try {
-      const answer = await api(`staff/customers/${customer.id}/active/`, {
-        method: "POST",
-        body: { is_active: !isActive },
-      });
-      admin.notify(answer.detail);
-      admin.closePanel();
-      admin.reload();
-    } catch (problem) {
-      admin.notify(problem.message);
-    }
+    const answer = await post(`staff/customers/${customer.id}/active/`, { is_active: !isActive });
+    notify(answer.detail);
+    refreshAll();
   }
 
   return (
     <>
-      <PanelHead
-        admin={admin}
-        title={customer.name}
-        sub={phoneFmt(customer.phone)}
-        subClass="mono"
-      />
-      <div className="rows">
-        <Row label="Balance" isBig>{egp(customer.balance)}</Row>
-        <Row label="Mobile credit">{egp(customer.credit)}</Row>
-        <Row label="Status"><ActiveBadge isActive={isActive} /></Row>
-        <Row label="Customer ID">#{customer.id}</Row>
-      </div>
-      <h3 style={{ margin: "4px 0 0", fontSize: 15 }}>Recent transactions</h3>
-      <CustomerTransactions customer={customer} />
-      <div className="foot">
-        <button
-          className={isActive ? "btn btn-danger wide" : "btn btn-success wide"}
-          onClick={toggleActive}
-        >
-          <Icon name={isActive ? "lock" : "check"} />{" "}
+      <PanelHead title={customer.name} sub={<Mono>{phoneText(customer.phone)}</Mono>} />
+      {fresh.error && <LoadMessage error={fresh.error} />}
+      <Rows rows={[
+        ["Balance", egp(customer.balance), "total"],
+        ["Mobile credit", egp(customer.credit)],
+        ...(!isActive ? [["Account", <span className="text-error">Turned off</span>]] : []),
+        ...(customer.kyc_status !== "approved" ? [["National ID", KYC_NAMES[customer.kyc_status]]] : []),
+        ...(accountStatus(customer) !== "Active" ? [["Status", accountStatus(customer)]] : []),
+        ["Customer ID", `#${customer.id}`],
+      ]} />
+      <PauseButton customer={customer} />
+      <section className="grid gap-2">
+        <h3>Recent transactions</h3>
+        <CustomerTransactions customer={customer} />
+      </section>
+      <div className="mt-auto grid gap-2 border-t border-line pt-5">
+        <Button look={isActive ? "danger" : "primary"} disabled={isBusy} onClick={() => run(toggleActive)}>
           {isActive ? "Turn account off" : "Turn account on"}
-        </button>
-        <p className="small-note">
+        </Button>
+        <p className="text-[13px]/[20px] text-muted">
           {isActive
-            ? "The customer is logged out and can't use the app until you turn it back on."
+            ? "The customer is logged out and can’t use the app until you turn it back on."
             : "The customer can log in again with their PIN."}
         </p>
+        {error && <Note isBad>{error}</Note>}
       </div>
     </>
   );
 }
 
-// The API filters by sender or by receiver, so ask for both and join the answers.
-async function loadCustomerTransactions(id) {
-  const params = {
-    "include[]": ["customer.*", "receiver.*"],
-    "sort[]": "-time",
-    per_page: 10,
-  };
-  const [sent, received] = await Promise.all([
-    getList("transactions", { ...params, "filter{customer}": id }),
-    getList("transactions", { ...params, "filter{receiver}": id }),
-  ]);
-  const unique = Object.values(byId([...sent.transactions, ...received.transactions]));
-  return {
-    txns: unique.sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 10),
-    people: { ...byId(sent.customers), ...byId(received.customers) },
-  };
-}
-
 function CustomerTransactions({ customer }) {
-  const { data, error } = useLoad(() => loadCustomerTransactions(customer.id), [customer.id]);
+  const { data, error } = useQuery(customerTxnsQuery, [customer.id]);
 
-  if (error) return <ErrorBox>{error}</ErrorBox>;
-  if (!data) return <LoadingRows count={3} />;
-  if (data.txns.length === 0) {
-    return <div className="empty" style={{ padding: 16 }}>No transactions yet.</div>;
-  }
+  if (!data) return <LoadMessage error={error} onRetry={() => customerTxnsQuery.reload()} />;
+  if (data.txns.length === 0) return <p className="text-muted">No transactions yet.</p>;
 
-  const nameOf = (id) => data.people[id]?.name || "";
   return (
-    <div className="mini-list">
+    <ul>
       {data.txns.map((txn) => {
-        const isReceived = txn.receiver === customer.id;
-        const isIncoming = txn.kind === "Cash in" || isReceived;
-        const sendTitle = isReceived ? `From ${nameOf(txn.customer)}` : `To ${nameOf(txn.receiver)}`;
+        const isReceiver = txn.receiver === customer.id;
+        const [other] = otherSide(txn, data.people, customer.phone);
         return (
-          <div className="mini" key={txn.id}>
-            <div>
-              <div>{txn.kind === "Send money" ? sendTitle : txn.kind}</div>
-              <div className="s">{when(txn.time)} · {txn.ref_id}</div>
+          <li key={txn.id} className="flex items-center justify-between gap-4 border-t border-line py-2.5 first:border-t-0">
+            <div className="min-w-0">
+              <div className="truncate text-[14px]/[20px] font-medium">{txn.kind === "Send money" ? other : txn.kind}</div>
+              <div className="text-[13px]/[20px] text-muted">{when(txn.time)}</div>
+              <div className="text-muted"><Mono>{txn.ref_id}</Mono></div>
             </div>
-            <b className={isIncoming ? "in" : ""}>{isIncoming ? "+" : "−"}{egp(txn.amount)}</b>
-          </div>
+            <span className="text-[14px]/[20px] font-semibold whitespace-nowrap tabular-nums">{signed(walletChange(txn, isReceiver))}</span>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
 // The form all three editors share. With a record it edits, without one it adds.
 //   path      API name, e.g. "bills"
 //   noun      used in the buttons and messages, e.g. "bill"
-//   getBody   (form) => the JSON sent to Django
-function EditForm({ admin, path, noun, record, title, sub, getBody, inUseText, children }) {
-  const [error, setError] = useState("");
+//   getBody   () => the JSON sent to Django
+function EditForm({ path, noun, record, title, sub, getBody, inUseText, children }) {
+  const { run, isBusy, error } = useAction();
   const url = record ? `${path}/${record.id}/` : `${path}/`;
   const nounAtStart = noun[0].toUpperCase() + noun.slice(1);
 
   function finish(message) {
-    admin.notify(message);
-    admin.closePanel();
-    admin.reload();
+    notify(message);
+    closePanel();
+    refreshAll();
   }
 
-  async function save(event) {
-    event.preventDefault();
-    const body = getBody(new FormData(event.currentTarget));
-    setError("");
-    try {
-      await api(url, { method: record ? "PATCH" : "POST", body });
-      finish(`${nounAtStart} ${record ? "saved" : "added"}`);
-    } catch (problem) {
-      setError(problem.message);
-    }
+  async function save() {
+    await api(url, { method: record ? "PATCH" : "POST", body: getBody() });
+    finish(`${nounAtStart} ${record ? "saved" : "added"}`);
   }
 
   async function remove() {
     if (!confirm(`Delete ${record.name || `this ${noun}`}?`)) return;
     try {
       await api(url, { method: "DELETE" });
-      finish(`${nounAtStart} deleted`);
     } catch (problem) {
-      const isInUse = inUseText && /protect|referenc/i.test(problem.message);
-      admin.notify(isInUse ? inUseText : problem.message);
+      if (inUseText && /protect|referenc/i.test(problem.message)) throw new Error(inUseText);
+      throw problem;
     }
+    finish(`${nounAtStart} deleted`);
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    run(save);
   }
 
   return (
     <>
-      <PanelHead admin={admin} title={title} sub={sub} />
-      <form className="drawer-form" onSubmit={save}>
+      <PanelHead title={title} sub={sub} />
+      <form className="grid gap-4" onSubmit={submit}>
         {children}
-        {error && <div className="err">{error}</div>}
-        <button className="btn btn-primary wide">{record ? "Save changes" : `Add ${noun}`}</button>
-        {record && (
-          <button type="button" className="btn btn-danger wide" onClick={remove}>
-            <Icon name="trash" /> Delete {noun}
-          </button>
-        )}
+        {error && <Note isBad>{error}</Note>}
+        <Button type="submit" disabled={isBusy}>{record ? "Save changes" : `Add ${noun}`}</Button>
+        {record && <Button look="quiet" className="text-error!" disabled={isBusy} onClick={() => run(remove)}>Delete {noun}</Button>}
       </form>
     </>
   );
 }
 
-export function BillForm({ admin, bill }) {
-  const [companyId, setCompanyId] = useState(bill?.company);
-  const { data, error } = useLoad(
-    () => getList("companies", { per_page: 100, "sort[]": "name" }),
-    [],
+function Check({ label, checked, onChange }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px]/[20px] font-medium">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="size-5 accent-fill" />
+      {label}
+    </label>
   );
-  const companies = data?.companies || [];
-  const company = companies.find((item) => item.id === companyId) || companies[0];
+}
 
-  function getHint() {
-    if (!company) return "";
-    if (company.uses_phone) return "This company uses the customer's phone number (11 digits).";
-    return `Customer types their ${company.id_label.toLowerCase()}.`;
+const COMPANIES = queryText({ per_page: 100, "sort[]": "name" });
+
+function BillForm({ record: bill }) {
+  const [companyId, setCompanyId] = useState(bill?.company);
+  const [billId, setBillId] = useState(bill?.bill_id || "");
+  const [amount, setAmount] = useState(bill?.amount || "");
+  const [isPaid, setIsPaid] = useState(Boolean(bill?.is_paid));
+  const { data, error } = useQuery(listQuery, ["companies", COMPANIES]);
+
+  if (!data) {
+    return (
+      <>
+        <PanelHead title="Bill" />
+        <LoadMessage error={error} onRetry={() => listQuery.entry(["companies", COMPANIES]).reload()} />
+      </>
+    );
   }
+  const company = data.companies.find((item) => item.id === companyId) || data.companies[0];
+  const hint = !company ? "" : company.uses_phone
+    ? "This company uses the customer's phone number (11 digits)."
+    : `Customer types their ${company.id_label.toLowerCase()}.`;
 
   // Django only lets staff change the amount and the paid mark of an existing bill.
-  function getBody(form) {
-    const amount = form.get("amount").trim();
-    if (bill) return { amount, is_paid: form.has("is_paid") };
-    return { company: company.id, bill_id: form.get("bill_id").trim(), amount };
-  }
-
-  if (error) return <><PanelHead admin={admin} title="Bill" /><ErrorBox>{error}</ErrorBox></>;
-  if (!data) return <LoadingRows count={4} />;
+  const getBody = () =>
+    bill ? { amount: amount.trim(), is_paid: isPaid } : { company: company.id, bill_id: billId.trim(), amount: amount.trim() };
 
   return (
-    <EditForm
-      admin={admin}
-      path="bills"
-      noun="bill"
-      record={bill}
-      title={bill ? "Edit bill" : "Add a bill"}
-      sub={
-        bill
-          ? "Change the amount or mark it paid / unpaid."
-          : "The customer finds it with the company's ID (or their phone)."
-      }
-      getBody={getBody}
-    >
-      <Field id="company" label="Company">
-        <select
-          id="company"
-          style={{ width: "100%" }}
-          value={company?.id}
-          onChange={(event) => setCompanyId(Number(event.target.value))}
-          disabled={Boolean(bill)}
-        >
-          {companies.map((item) => (
-            <option key={item.id} value={item.id}>{item.name} ({item.category})</option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        id="bill_id"
-        label="Bill ID"
-        hint={getHint()}
-        defaultValue={bill?.bill_id}
-        inputMode="numeric"
-        disabled={Boolean(bill)}
-        required
-      />
-      <Field
-        id="amount"
-        label="Amount (EGP)"
-        defaultValue={bill?.amount}
-        inputMode="decimal"
-        required
-      />
-      {bill && (
-        <label className="check">
-          <input type="checkbox" name="is_paid" defaultChecked={bill.is_paid} /> Paid
-        </label>
-      )}
+    <EditForm path="bills" noun="bill" record={bill} title={bill ? "Edit bill" : "Add a bill"}
+      sub={bill ? "Change the amount or mark it paid or unpaid." : "The customer finds it with the company's ID or their phone."}
+      getBody={getBody}>
+      <SelectField id="company" label="Company" value={company?.id} disabled={Boolean(bill)}
+        onChange={(value) => setCompanyId(Number(value))}>
+        {data.companies.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.category})</option>)}
+      </SelectField>
+      <Field id="bill_id" label="Bill ID" hint={hint} value={billId} onChange={setBillId} inputMode="numeric" disabled={Boolean(bill)} required />
+      <MoneyField id="amount" label="Amount" value={amount} onChange={setAmount} required />
+      {bill && <Check label="Paid" checked={isPaid} onChange={setIsPaid} />}
     </EditForm>
   );
 }
 
-export function CompanyForm({ admin, company }) {
+function CompanyForm({ record: company }) {
+  const [name, setName] = useState(company?.name || "");
+  const [category, setCategory] = useState(company?.category || "");
+  const [idLabel, setIdLabel] = useState(company?.id_label || "");
+  const [usesPhone, setUsesPhone] = useState(Boolean(company?.uses_phone));
+
   return (
-    <EditForm
-      admin={admin}
-      path="companies"
-      noun="company"
-      record={company}
-      title={company ? company.name : "Add company"}
-      sub="Shown to customers in Pay bill."
-      inUseText="Can't delete: this company has bills or payments."
-      getBody={(form) => ({
-        name: form.get("name").trim(),
-        category: form.get("category").trim(),
-        id_label: form.get("id_label").trim(),
-        uses_phone: form.has("uses_phone"),
-      })}
-    >
-      <Field id="name" label="Name" defaultValue={company?.name} required />
-      <Field
-        id="category"
-        label="Category"
-        placeholder="Electricity, Water, Gas, Internet…"
-        defaultValue={company?.category}
-        required
-      />
-      <Field
-        id="id_label"
-        label="ID label"
-        placeholder="Landline number"
-        hint="What the customer types to find their bill."
-        defaultValue={company?.id_label}
-        required
-      />
-      <label className="check">
-        <input type="checkbox" name="uses_phone" defaultChecked={company?.uses_phone} />
-        {" "}Use the customer's phone number as the ID
-      </label>
+    <EditForm path="companies" noun="company" record={company} title={company ? company.name : "Add company"}
+      sub="Shown to customers in Pay bill." inUseText="Can't delete: this company has bills or payments."
+      getBody={() => ({ name: name.trim(), category: category.trim(), id_label: idLabel.trim(), uses_phone: usesPhone })}>
+      <Field id="name" label="Name" value={name} onChange={setName} required />
+      <Field id="category" label="Category" placeholder="Electricity, Water, Gas, Internet…" value={category} onChange={setCategory} required />
+      <Field id="id_label" label="ID label" placeholder="Landline number" hint="What the customer types to find their bill."
+        value={idLabel} onChange={setIdLabel} required />
+      <Check label="Use the customer's phone number as the ID" checked={usesPhone} onChange={setUsesPhone} />
     </EditForm>
   );
 }
 
-export function InstitutionForm({ admin, institution }) {
+function InstitutionForm({ record: institution }) {
+  const [name, setName] = useState(institution?.name || "");
+  const [kind, setKind] = useState(institution?.kind || "School");
+
   return (
-    <EditForm
-      admin={admin}
-      path="institutions"
-      noun="school or college"
-      record={institution}
-      title={institution ? institution.name : "Add school or college"}
-      sub="Shown to customers in Tuition."
-      inUseText="Can't delete: it has tuition payments."
-      getBody={(form) => ({ name: form.get("name").trim(), kind: form.get("kind") })}
-    >
-      <Field id="name" label="Name" defaultValue={institution?.name} required />
-      <Field id="kind" label="Type">
-        <select
-          id="kind"
-          name="kind"
-          style={{ width: "100%" }}
-          defaultValue={institution?.kind || "School"}
-        >
-          <option>School</option>
-          <option>College</option>
-        </select>
-      </Field>
+    <EditForm path="institutions" noun="school or college" record={institution}
+      title={institution ? institution.name : "Add school or college"} sub="Shown to customers in Tuition."
+      inUseText="Can't delete: it has tuition payments." getBody={() => ({ name: name.trim(), kind })}>
+      <Field id="name" label="Name" value={name} onChange={setName} required />
+      <SelectField id="kind" label="Type" value={kind} onChange={setKind}>
+        <option>School</option>
+        <option>College</option>
+      </SelectField>
     </EditForm>
   );
 }

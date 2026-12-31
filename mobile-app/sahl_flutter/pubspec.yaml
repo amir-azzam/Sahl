@@ -1,0 +1,32 @@
+name: sahl_flutter
+description: "Sahl wallet for Android."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  http: ^1.7.0
+  image_picker: ^1.2.4
+  material_ui: ^1.1.0
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  meta: ^1.19.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts: [{asset: assets/fonts/PlusJakartaSans-VF.ttf}]
+    - family: JetBrains Mono
+      fonts: [{asset: assets/fonts/JetBrainsMono-VF.ttf}]

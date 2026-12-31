@@ -11,6 +11,13 @@ class IsCustomer(BasePermission):
         return customer is not None and customer.is_active
 
 
+class IsCustomerNotStaff(IsCustomer):
+    """For SMS messages: they hold codes, which staff must not read."""
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and not request.user.is_staff
+
+
 class IsStaffOrReadOnly(BasePermission):
     """Anyone can read. Only staff (Zilo admins) can create, edit or delete."""
 

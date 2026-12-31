@@ -1,65 +1,59 @@
-// Every call to the Django API (task-3) goes through this file.
+// Every call from the admin panel to the Django API (task-3) goes through this file.
+import { readAnswer, send } from "../shared/server.js";
+import { endSession, getServer, getToken, sessionStore, setServer, startSession, tidyServer } from "./session.js";
 
-export const DEFAULT_SERVER = `${location.protocol}//${location.hostname || "127.0.0.1"}:8000`;
+export { getServer, setServer };
 
-export const getServer = () => localStorage.getItem("zc-admin-server") || DEFAULT_SERVER;
-export const setServer = (url) => localStorage.setItem("zc-admin-server", url || DEFAULT_SERVER);
-
-const getToken = () => sessionStorage.getItem("zc-admin-token");
-export const getUsername = () => sessionStorage.getItem("zc-admin-user") || "";
-export const isLoggedIn = () => Boolean(getToken());
-
-export function clearSession() {
-  sessionStorage.removeItem("zc-admin-token");
-  sessionStorage.removeItem("zc-admin-user");
-}
-
-// Django sends { detail: "..." } or { field: ["..."] }. Turn both into one line of text.
-function errorText(data, status) {
-  if (data.detail) return data.detail;
-  const lines = Object.entries(data).map(([field, text]) => `${field}: ${[text].flat().join(" ")}`);
-  return lines.join(" · ") || `Error ${status}`;
-}
+const SESSION_ENDED = "Your session ended. Please log in again.";
 
 export async function api(path, { method = "GET", body } = {}) {
   const token = getToken();
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Token ${token}`;
-
-  let response;
-  try {
-    response = await fetch(`${getServer().replace(/\/$/, "")}/api/${path}`, {
-      method,
-      headers,
-      body: body && JSON.stringify(body),
-    });
-  } catch {
-    throw new Error(`Can't reach the server at ${getServer()}. Is Django running?`);
+  // Another tab changed the server, so this login is over.
+  if (!token && sessionStore.get()) {
+    endSession();
+    throw new Error(SESSION_ENDED);
   }
-
+  const response = await send(getServer(), path, { method, body, token });
   const isNotStaff = response.status === 403 && path.startsWith("staff/stats");
   if (token && (response.status === 401 || isNotStaff)) {
-    window.dispatchEvent(new Event("session-ended")); // App.jsx listens and shows the login page
-    throw new Error("Your session ended. Please log in again.");
+    // A late answer for an old login must not end the new one.
+    if (token === getToken()) endSession();
+    throw new Error(SESSION_ENDED);
   }
-  if (response.status === 204) return null;
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(errorText(data, response.status));
-  return data;
+  return readAnswer(response);
 }
 
-// getList("bills", { page: 2 }) -> GET /api/bills/?page=2
-export function getList(name, params) {
+export const post = (path, body) => api(path, { method: "POST", body });
+
+// { page: 2, "include[]": ["a", "b"] } -> "page=2&include[]=a&include[]=b"
+export function queryText(params) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     [value].flat().forEach((item) => query.append(key, item));
   }
-  return api(`${name}/?${query}`);
+  return query.toString();
+}
+
+export async function getPhoto(path, signal) {
+  const response = await send(getServer(), path, { token: getToken(), signal });
+  if (!response.ok) throw new Error("Couldn’t load the photo.");
+  return response.blob();
 }
 
 export async function login(username, password) {
-  const data = await api("staff/login/", { method: "POST", body: { username, password } });
-  sessionStorage.setItem("zc-admin-token", data.token);
-  sessionStorage.setItem("zc-admin-user", data.username);
+  const server = getServer();
+  const data = await post("staff/login/", { username, password });
+  startSession(data.token, data.username, server);
+}
+
+// Log out from the old server first: its token must not reach the new one.
+export async function changeServer(url) {
+  if (tidyServer(url) === getServer()) return;
+  if (getToken()) await post("staff/logout/").catch(() => {});
+  setServer(url);
+}
+
+export async function logout() {
+  await post("staff/logout/").catch(() => {}); // log out here even when the server is off
+  endSession();
 }
